@@ -1,0 +1,5 @@
+# Sky Duel – 2v2 Luftkampf-Liga
+
+Lokales 2-gegen-2-Browserspiel für bis zu 4 Controller (Xbox/Edge oder PC), mit eingebauter Liga-Verwaltung (Spielplan jeder gegen jeden, Tabelle).
+
+Starten: `index.html` im Browser öffnen oder über GitHub Pages aufrufen.
