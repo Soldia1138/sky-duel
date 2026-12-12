@@ -249,7 +249,7 @@ addEventListener('resize',fit);fit();
 
 /* ---------- Sound ---------- */
 let actx=null;
-function audio(){try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume().catch(()=>{});}catch(e){}}
+function audio(){try{if(!actx){const AC=window.AudioContext||window.webkitAudioContext;try{actx=new AC({latencyHint:'playback'});}catch(e){actx=new AC();}}if(actx.state==='suspended')actx.resume().catch(()=>{});}catch(e){}}
 function beep(f,dur,type='square',vol=.05,slide=0){const a=actx;if(!a||a.state!=='running')return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(sfxOut(a));o.start(t);o.stop(t+dur);}
 function boom(vol=.35,dur=.7){const a=actx;if(!a||a.state!=='running')return;const n=a.sampleRate*dur,buf=a.createBuffer(1,n,a.sampleRate),d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2;const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();f.type='lowpass';f.frequency.value=700;g.gain.value=vol;s.buffer=buf;s.connect(f).connect(g).connect(sfxOut(a));s.start();}
 let noiseBuf=null,gunBus=null;
@@ -260,7 +260,7 @@ const GUNS={schwer:{name:'Schwer (MG)',crack:[1100,.022,.75],body:[450,.12,1],th
   knackig:{name:'Knackig',crack:[2200,.012,.9],body:[900,.06,.7],thump:[75,.04,.45],drive:2.5,verb:.08,slap:0},
   echo:{name:'Mit Echo',crack:[1500,.018,.7],body:[600,.09,.85],thump:[62,.06,.6],drive:3,verb:.35,slap:.28}};
 let fx3=null;
-function shaper(a,k){const w=a.createWaveShaper(),n=1024,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(k*x)/Math.tanh(k);}w.curve=c;return w;}
+function shaper(a,k){const w=a.createWaveShaper();w.curve=curve(k);return w;}
 function gunFx(a){if(fx3)return fx3;const o=bus(a);
   const ir=a.createBuffer(1,Math.floor(a.sampleRate*1.1),a.sampleRate),d=ir.getChannelData(0);for(let i=0;i<d.length;i++){const t=i/a.sampleRate;d[i]=(Math.random()*2-1)*Math.exp(-t*5.5)*(t<.012?t/.012:1);}
   const cv=a.createConvolver();cv.buffer=ir;const vf=a.createBiquadFilter();vf.type='lowpass';vf.frequency.value=2600;const verb=a.createGain();verb.connect(cv);cv.connect(vf).connect(o);
@@ -295,7 +295,7 @@ function musNodes(a){if(MN)return MN;
   const comp=a.createDynamicsCompressor();comp.threshold.value=-20;comp.knee.value=10;comp.ratio.value=3.5;comp.attack.value=.01;comp.release.value=.2;
   const mix=a.createGain();mix.gain.value=.75;mix.connect(comp).connect(muff).connect(vol).connect(a.destination);
   const pump=a.createGain();pump.connect(mix);
-  const rev=a.createConvolver();rev.buffer=makeIR(a,2.8,2.3);const ro=a.createGain();ro.gain.value=.45;rev.connect(ro).connect(mix);
+  const rev=a.createConvolver();rev.buffer=makeIR(a,1.9,2.6);const ro=a.createGain();ro.gain.value=.45;rev.connect(ro).connect(mix);
   const grev=a.createConvolver();grev.buffer=makeIR(a,.34,0,true);const go=a.createGain();go.gain.value=.4;grev.connect(go).connect(mix);
   const dIn=a.createGain(),dL=a.createDelay(2),dR=a.createDelay(2),fb=a.createGain(),pL=a.createStereoPanner(),pR=a.createStereoPanner(),dlp=a.createBiquadFilter();
   fb.gain.value=.35;pL.pan.value=-.7;pR.pan.value=.7;dlp.type='lowpass';dlp.frequency.value=3200;
@@ -314,8 +314,8 @@ const I={
   bass(a,N,t,d,m,v=1){const f=a.createBiquadFilter();f.type='lowpass';f.Q.value=5;f.frequency.setValueAtTime(1600,t);f.frequency.exponentialRampToValueAtTime(260,t+Math.min(d,.2)+.01);const g=vca(a,t,.004,.26*v,Math.max(0,d-.03),.05);
     for(const dt of[-6,6]){const o=a.createOscillator();o.type='sawtooth';o.frequency.value=mtof(m);o.detune.value=dt;o.connect(f);o.start(t);o.stop(t+d+.1);}
     const sub=a.createOscillator(),gs=a.createGain();sub.type='sine';sub.frequency.value=mtof(m-12);gs.gain.value=.6;sub.connect(gs).connect(g);sub.start(t);sub.stop(t+d+.1);f.connect(g).connect(N.pump);},
-  pad(a,N,t,d,notes,v=1){const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=1500;f.Q.value=.8;const g=vca(a,t,.35,.045*v,Math.max(0,d-.35),.9);f.connect(g);g.connect(N.pump);send(g,N.rev,.8);
-    for(const n of notes)for(const dt of[-12,0,12]){const o=a.createOscillator();o.type='sawtooth';o.frequency.value=mtof(n);o.detune.value=dt;o.connect(f);o.start(t);o.stop(t+d+1);}},
+  pad(a,N,t,d,notes,v=1){const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=1500;f.Q.value=.8;const g=vca(a,t,.35,.055*v,Math.max(0,d-.35),.9);f.connect(g);g.connect(N.pump);send(g,N.rev,.8);
+    for(const n of notes)for(const dt of[-10,10]){const o=a.createOscillator();o.type='sawtooth';o.frequency.value=mtof(n);o.detune.value=dt;o.connect(f);o.start(t);o.stop(t+d+1);}},
   arp(a,N,t,d,m,v=1,pan=0){const o=a.createOscillator(),f=a.createBiquadFilter(),p=a.createStereoPanner();o.type='square';o.frequency.value=mtof(m);f.type='lowpass';f.frequency.setValueAtTime(4200,t);f.frequency.exponentialRampToValueAtTime(900,t+d);p.pan.value=pan;
     const g=vca(a,t,.003,.065*v,d*.3,d*.6);o.connect(f).connect(g).connect(p).connect(N.pump);send(g,N.dIn,.45);o.start(t);o.stop(t+d+.05);},
   lead(a,N,t,d,m,v=1,from=null){const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=3400;f.Q.value=1.5;const sh=a.createWaveShaper();sh.curve=curve(2.5);
@@ -394,9 +394,10 @@ function musStep(a,N){
 function musTick(){const a=actx;if(!a||a.state!=='running')return;const N=musNodes(a);
   N.vol.gain.setTargetAtTime(musVol(),a.currentTime,.1);if(sfxG)sfxG.gain.value=store.settings.sfx/8;
   if(store.settings.music===0){MUS.next=0;return;}
-  if(MUS.next<a.currentTime)MUS.next=a.currentTime+.06;
-  while(MUS.next<a.currentTime+.15)musStep(a,N);}
-setInterval(musTick,25);
+  if(!MUS.next||MUS.next<a.currentTime-1)MUS.next=a.currentTime+.1;
+  while(MUS.next<a.currentTime+.02){MUS.s++;MUS.next+=MUS.sp;}
+  while(MUS.next<a.currentTime+.6)musStep(a,N);}
+setInterval(musTick,50);
 /* MUSIK-ENDE */
 addEventListener('pointerdown',audio);
 
@@ -905,7 +906,7 @@ function updateEvent(g,dt){
   const ev=g.ev;ev.t+=dt;const act=ev.t>=0&&g.state==='play';
   if(ev.type==='wind'){ev.k=ev.t<0?0:Math.max(0,Math.min(1,ev.t/1.5,(ev.dur-ev.t)/1.5));
     for(const p of g.planes)if(p.alive){p.x+=ev.wx*ev.k*dt;p.y+=ev.wy*ev.k*dt;}
-    for(const b of g.bullets){b.x+=ev.wx*ev.k*.8*dt;b.y+=ev.wy*ev.k*.8*dt;}
+    for(const b of g.bullets){b.vx+=ev.wx*ev.k*6*dt;b.vy+=ev.wy*ev.k*6*dt;}
     const lk=Math.max(.15,ev.k);for(const l of ev.lines){l.x+=ev.wx*5*lk*dt;l.y+=ev.wy*5*lk*dt;if(l.x<-100)l.x+=W+200;if(l.x>W+100)l.x-=W+200;if(l.y<-100)l.y+=H+200;if(l.y>H+100)l.y-=H+200;}
     if(ev.t>=ev.dur)endEvent(g);}
   else if(ev.type==='storm'){
