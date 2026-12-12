@@ -381,9 +381,9 @@ function moveClouds(w,dt){for(const c of w.clouds){c.x+=c.vx*dt;c.y+=c.vy*dt;con
 const inCloud=(w,p)=>w.clouds.some(c=>(p.x-c.x)**2+(p.y-c.y)**2<(c.r*.82)**2);
 
 /* ---------- Einstellungen ---------- */
-const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],map:['rot',...MAPS.map(m=>m.id)],clouds:[true,false],items:[false,true]};
+const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[false,true]};
 const cyc=k=>{const o=OPTS[k],i=o.indexOf(store.settings[k]);store.settings[k]=o[(i+1)%o.length];save();renderSettings();};
-const mapLabel=id=>id==='rot'?'Abwechselnd':mapById(id).name;
+const mapLabel=id=>id==='rot'?'Abwechselnd':id==='zufall'?'Zufällig':mapById(id).name;
 function renderSettings(){const s=store.settings;$('#sTarget').textContent=`Rundensiege zum Matchgewinn: ${s.target}`;$('#sTime').textContent=`Rundenzeit: ${s.roundTime} s`;$('#sHp').textContent=`Treffer pro Flugzeug: ${s.hp}`;
   $('#sMap').textContent=`Karte: ${mapLabel(s.map)}`;$('#sClouds').textContent=`Ziehende Wolken: ${s.clouds?'an':'aus'}`;$('#sItems').textContent=`Items: ${s.items?'an':'aus'}`;}
 for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items']])$(id).onclick=()=>cyc(k);
@@ -494,7 +494,7 @@ function openCupMatch(id){const c=store.cup,list=cupMatches(c),k=list.findIndex(
 
 /* ---------- Lobby ---------- */
 let matchCfg=null,lobby={slots:{},n:0,cd:3},lobbyHTML='',quickN=0;
-function pickMap(cfg){const s=store.settings.map;if(s!=='rot')return s;const i=cfg.kind==='quick'?quickN++:cfg.num-1;return MAPS[i%MAPS.length].id;}
+let lastMap='';function pickMap(cfg){const s=store.settings.map;if(s==='zufall'){const o=MAPS.filter(m=>m.id!==lastMap);return lastMap=o[Math.floor(Math.random()*o.length)].id;}if(s!=='rot')return s;const i=cfg.kind==='quick'?quickN++:cfg.num-1;return MAPS[i%MAPS.length].id;}
 function lobbyMapText(){$('#lobbyMap').textContent='Karte: '+mapById(matchCfg.map).name;$('#lobbyInfo').textContent=`Items ${store.settings.items?'an':'aus'} · Wolken ${store.settings.clouds?'ziehen':'stehen'} · ${store.settings.target} Rundensiege`;}
 function cycleMap(){const i=MAPS.findIndex(m=>m.id===matchCfg.map);matchCfg.map=MAPS[(i+1)%MAPS.length].id;lobbyMapText();beep(700,.06);}
 function openLobby(cfg){matchCfg={...cfg,map:pickMap(cfg)};for(const s of Object.values(lobby.slots))s.ready=false;lobby.cd=3;lobbyHTML='';
@@ -580,7 +580,7 @@ function drawItem(it,t){const d=ITEMS[it.type];if(it.life<2&&Math.floor(t*8)%2)r
   ctx.fillStyle='#10202f';ctx.font='400 24px "Russo One",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.icon,0,1);ctx.restore();ctx.textBaseline='alphabetic';}
 
 /* ---------- Spiel ---------- */
-const C={base:270,max:450,min:185,turn:3.4,fireCd:.14,bulletSpd:1000,bulletLife:.72,heatPer:.1,cool:.5,jam:1.4,loopDur:.8,loopCd:3,hitR:27,pickR:40};
+const C={base:270,max:450,min:185,turn:3.4,fireCd:.14,bulletSpd:1000,bulletLife:.72,heatPer:.108,cool:.5,jam:1.4,loopDur:.8,loopCd:3,hitR:27,pickR:40};
 let game=null;
 function startMatch(){
   const pilots=[];for(const side of[-1,1])sideList(side).forEach(([id],slot)=>pilots.push({dev:id,side,slot,name:pilotName(side,slot)}));
