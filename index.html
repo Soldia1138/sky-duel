@@ -176,7 +176,7 @@ tr.lead td{color:var(--acc)}td.pts{font-family:var(--ru);font-size:30px}
 </style>
 <section id="settings" class="screen">
   <h2>Einstellungen</h2>
-  <div class="st"><button id="sTarget" data-autofocus></button><button id="sTime"></button><button id="sHp"></button><button id="sHeat"></button><button id="sMap"></button><button id="sClouds"></button><button id="sItems"></button><button data-back id="setBack">Zurück</button></div>
+  <div class="st"><button id="sTarget" data-autofocus></button><button id="sTime"></button><button id="sHp"></button><button id="sHeat"></button><button id="sGun"></button><button id="sMap"></button><button id="sClouds"></button><button id="sItems"></button><button data-back id="setBack">Zurück</button></div>
   <p class="mut" style="font-size:22px;margin-top:24px">Gilt für alle Spiele. Für einen fairen Wettbewerb während Liga oder Turnier nicht ändern.<br>Alle Daten werden nur im Browser dieses Geräts gespeichert – für eine Sicherung „Ergebnisse &amp; Export“ nutzen.</p>
 </section>
 <section id="help" class="screen">
@@ -230,7 +230,7 @@ const BULCOL=['#ffe08a','#bff0ff'];
 
 /* ---------- Speicher ---------- */
 const KEY='skyduel-liga-v1';
-const DEF={target:5,roundTime:90,hp:4,heat:3,map:'rot',clouds:true,items:false};
+const DEF={target:5,roundTime:90,hp:4,heat:3,gun:'schwer',map:'rot',clouds:true,items:false};
 let store={settings:{...DEF},league:null,cup:null,history:[]};
 function loadInto(s){store.league=s.league||null;store.cup=s.cup||null;store.history=Array.isArray(s.history)?s.history:[];store.settings={...DEF,...(s.settings||{})};}
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s)loadInto(s);}catch(e){}
@@ -249,16 +249,28 @@ function boom(vol=.35,dur=.7){const a=actx;if(!a||a.state!=='running')return;con
 let noiseBuf=null,gunBus=null;
 function noise(a){if(!noiseBuf){const n=Math.floor(a.sampleRate*.4);noiseBuf=a.createBuffer(1,n,a.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}return noiseBuf;}
 function bus(a){if(!gunBus){const c=a.createDynamicsCompressor();c.threshold.value=-16;c.knee.value=6;c.ratio.value=8;c.attack.value=.001;c.release.value=.08;const g=a.createGain();g.gain.value=.9;c.connect(g).connect(a.destination);gunBus=c;}return gunBus;}
-/* MG-Schuss: Knall (Bandpass-Rauschen), Körper (gefiltertes Rauschen), Druck (Sinus-Abfall), Mechanik-Klick */
-function gunshot(side){const a=actx;if(!a||a.state!=='running')return;const t=a.currentTime,o=bus(a),nb=noise(a),v=.9+Math.random()*.2;
-  const env=(g,peak,dec)=>{g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+.0015);g.gain.exponentialRampToValueAtTime(.0001,t+dec);};
-  const s1=a.createBufferSource(),f1=a.createBiquadFilter(),g1=a.createGain();s1.buffer=nb;s1.playbackRate.value=v;f1.type='bandpass';f1.frequency.value=side<0?2300:1900;f1.Q.value=.8;env(g1,.5,.05);
-  s1.connect(f1).connect(g1).connect(o);s1.start(t,Math.random()*.3,.07);
-  const s2=a.createBufferSource(),f2=a.createBiquadFilter(),g2=a.createGain();s2.buffer=nb;f2.type='lowpass';f2.frequency.setValueAtTime(2400,t);f2.frequency.exponentialRampToValueAtTime(180,t+.11);env(g2,.7,.13);
-  s2.connect(f2).connect(g2).connect(o);s2.start(t,Math.random()*.25,.15);
-  const k=a.createOscillator(),gk=a.createGain();k.type='sine';k.frequency.setValueAtTime(side<0?150:135,t);k.frequency.exponentialRampToValueAtTime(42,t+.07);gk.gain.setValueAtTime(.55,t);gk.gain.exponentialRampToValueAtTime(.0001,t+.09);
-  k.connect(gk).connect(o);k.start(t);k.stop(t+.1);
-  const c=a.createOscillator(),gc=a.createGain();c.type='square';c.frequency.value=3200*v;gc.gain.setValueAtTime(.05,t+.035);gc.gain.exponentialRampToValueAtTime(.0001,t+.045);c.connect(gc).connect(o);c.start(t+.034);c.stop(t+.05);}
+/* MG-Schuss: Mündungsknall (breitbandiges Rauschen, verzerrt), Körper (tiefes Rauschen), kurzer Druckstoß, Hall/Echo */
+const GUNS={schwer:{name:'Schwer (MG)',crack:[1100,.022,.75],body:[450,.12,1],thump:[58,.07,.8],drive:4,verb:.22,slap:0},
+  knackig:{name:'Knackig',crack:[2200,.012,.9],body:[900,.06,.7],thump:[75,.04,.45],drive:2.5,verb:.08,slap:0},
+  echo:{name:'Mit Echo',crack:[1500,.018,.7],body:[600,.09,.85],thump:[62,.06,.6],drive:3,verb:.35,slap:.28}};
+let fx3=null;
+function shaper(a,k){const w=a.createWaveShaper(),n=1024,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(k*x)/Math.tanh(k);}w.curve=c;return w;}
+function gunFx(a){if(fx3)return fx3;const o=bus(a);
+  const ir=a.createBuffer(1,Math.floor(a.sampleRate*1.1),a.sampleRate),d=ir.getChannelData(0);for(let i=0;i<d.length;i++){const t=i/a.sampleRate;d[i]=(Math.random()*2-1)*Math.exp(-t*5.5)*(t<.012?t/.012:1);}
+  const cv=a.createConvolver();cv.buffer=ir;const vf=a.createBiquadFilter();vf.type='lowpass';vf.frequency.value=2600;const verb=a.createGain();verb.connect(cv);cv.connect(vf).connect(o);
+  const dl=a.createDelay(1);dl.delayTime.value=.13;const fb=a.createGain();fb.gain.value=.25;const df=a.createBiquadFilter();df.type='lowpass';df.frequency.value=1800;const slap=a.createGain();
+  slap.connect(dl);dl.connect(df).connect(fb).connect(dl);df.connect(o);
+  return fx3={verb,slap};}
+function gunshot(side){const a=actx;if(!a||a.state!=='running')return;const P=GUNS[store.settings.gun]||GUNS.schwer,t=a.currentTime,o=bus(a),nb=noise(a),F=gunFx(a),v=.94+Math.random()*.12;
+  const mix=a.createGain();mix.gain.value=side<0?1:.95;const sh=shaper(a,P.drive);mix.connect(sh);sh.connect(o);
+  const sv=a.createGain();sv.gain.value=P.verb;sh.connect(sv).connect(F.verb);if(P.slap){const ss=a.createGain();ss.gain.value=P.slap;sh.connect(ss).connect(F.slap);}
+  const env=(g,peak,dec,att=.0006)=>{g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+dec);};
+  const s1=a.createBufferSource(),f1=a.createBiquadFilter(),g1=a.createGain();s1.buffer=nb;s1.playbackRate.value=v;f1.type='highpass';f1.frequency.value=P.crack[0]*(side<0?1:.9);env(g1,P.crack[2],P.crack[1]);
+  s1.connect(f1).connect(g1).connect(mix);s1.start(t,Math.random()*.3,P.crack[1]+.02);
+  const s2=a.createBufferSource(),f2=a.createBiquadFilter(),g2=a.createGain();s2.buffer=nb;s2.playbackRate.value=v;f2.type='lowpass';f2.frequency.value=P.body[0];f2.Q.value=.5;env(g2,P.body[2],P.body[1],.0015);
+  s2.connect(f2).connect(g2).connect(mix);s2.start(t,Math.random()*.25,P.body[1]+.03);
+  const k=a.createOscillator(),gk=a.createGain();k.type='sine';k.frequency.setValueAtTime(P.thump[0]*1.4,t);k.frequency.exponentialRampToValueAtTime(P.thump[0],t+.012);env(gk,P.thump[2],P.thump[1],.001);
+  k.connect(gk).connect(mix);k.start(t);k.stop(t+P.thump[1]+.02);}
 /* Ladehemmung: metallisches Klacken + Zischen */
 function jamSound(){const a=actx;if(!a||a.state!=='running')return;const t=a.currentTime,o=bus(a);
   for(const dt of[0,.07]){const c=a.createOscillator(),g=a.createGain();c.type='square';c.frequency.value=1800;g.gain.setValueAtTime(.12,t+dt);g.gain.exponentialRampToValueAtTime(.0001,t+dt+.03);c.connect(g).connect(o);c.start(t+dt);c.stop(t+dt+.04);}
@@ -398,12 +410,12 @@ function moveClouds(w,dt){for(const c of w.clouds){c.x+=c.vx*dt;c.y+=c.vy*dt;con
 const inCloud=(w,p)=>w.clouds.some(c=>(p.x-c.x)**2+(p.y-c.y)**2<(c.r*.82)**2);
 
 /* ---------- Einstellungen ---------- */
-const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],heat:[2,2.5,3,3.5,4,5],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[false,true]};
-const cyc=k=>{const o=OPTS[k],i=o.indexOf(store.settings[k]);store.settings[k]=o[(i+1)%o.length];save();renderSettings();};
+const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],heat:[2,2.5,3,3.5,4,5],gun:['schwer','knackig','echo'],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[false,true]};
+const cyc=k=>{const o=OPTS[k],i=o.indexOf(store.settings[k]);store.settings[k]=o[(i+1)%o.length];save();renderSettings();if(k==='gun'){audio();for(let j=0;j<5;j++)setTimeout(()=>gunshot(-1),j*140);}};
 const mapLabel=id=>id==='rot'?'Abwechselnd':id==='zufall'?'Zufällig':mapById(id).name;
-function renderSettings(){const s=store.settings;$('#sTarget').textContent=`Rundensiege zum Matchgewinn: ${s.target}`;$('#sTime').textContent=`Rundenzeit: ${s.roundTime} s`;$('#sHp').textContent=`Treffer pro Flugzeug: ${s.hp}`;$('#sHeat').textContent=`MG überhitzt nach: ${String(s.heat).replace('.',',')} s Dauerfeuer`;
+function renderSettings(){const s=store.settings;$('#sTarget').textContent=`Rundensiege zum Matchgewinn: ${s.target}`;$('#sTime').textContent=`Rundenzeit: ${s.roundTime} s`;$('#sHp').textContent=`Treffer pro Flugzeug: ${s.hp}`;$('#sGun').textContent=`MG-Sound: ${GUNS[s.gun].name}`;$('#sHeat').textContent=`MG überhitzt nach: ${String(s.heat).replace('.',',')} s Dauerfeuer`;
   $('#sMap').textContent=`Karte: ${mapLabel(s.map)}`;$('#sClouds').textContent=`Ziehende Wolken: ${s.clouds?'an':'aus'}`;$('#sItems').textContent=`Items: ${s.items?'an':'aus'}`;}
-for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sHeat','heat'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items']])$(id).onclick=()=>cyc(k);
+for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sHeat','heat'],['#sGun','gun'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items']])$(id).onclick=()=>cyc(k);
 
 /* ---------- Setup (Liga & Turnier) ---------- */
 let draft=[],setupMode='league',seedMode='order';
