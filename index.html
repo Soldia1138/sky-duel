@@ -176,7 +176,7 @@ tr.lead td{color:var(--acc)}td.pts{font-family:var(--ru);font-size:30px}
 </style>
 <section id="settings" class="screen">
   <h2>Einstellungen</h2>
-  <div class="st"><button id="sTarget" data-autofocus></button><button id="sTime"></button><button id="sHp"></button><button id="sMap"></button><button id="sClouds"></button><button id="sItems"></button><button data-back id="setBack">Zurück</button></div>
+  <div class="st"><button id="sTarget" data-autofocus></button><button id="sTime"></button><button id="sHp"></button><button id="sHeat"></button><button id="sMap"></button><button id="sClouds"></button><button id="sItems"></button><button data-back id="setBack">Zurück</button></div>
   <p class="mut" style="font-size:22px;margin-top:24px">Gilt für alle Spiele. Für einen fairen Wettbewerb während Liga oder Turnier nicht ändern.<br>Alle Daten werden nur im Browser dieses Geräts gespeichert – für eine Sicherung „Ergebnisse &amp; Export“ nutzen.</p>
 </section>
 <section id="help" class="screen">
@@ -185,7 +185,7 @@ tr.lead td{color:var(--acc)}td.pts{font-family:var(--ru);font-size:30px}
     <div><h3>Controller</h3><dl>
       <dt>Linker Stick</dt><dd>Flugrichtung – das Flugzeug dreht dorthin</dd>
       <dt>RT / LT</dt><dd>Gas / Bremsen</dd>
-      <dt>A · RB · X</dt><dd>Feuern (Dauerfeuer überhitzt das MG)</dd>
+      <dt>A · RB · X</dt><dd>Feuern – nach einigen Sekunden Dauerfeuer überhitzt das MG; kühlt nur in Feuerpausen ab</dd>
       <dt>B · LB</dt><dd>Looping: kurz unverwundbar, danach Flug in Gegenrichtung</dd>
       <dt>Menü</dt><dd>Pause</dd></dl>
       <h3 style="margin-top:28px">Tastatur (zum Testen)</h3><dl>
@@ -230,7 +230,7 @@ const BULCOL=['#ffe08a','#bff0ff'];
 
 /* ---------- Speicher ---------- */
 const KEY='skyduel-liga-v1';
-const DEF={target:5,roundTime:90,hp:4,map:'rot',clouds:true,items:false};
+const DEF={target:5,roundTime:90,hp:4,heat:3,map:'rot',clouds:true,items:false};
 let store={settings:{...DEF},league:null,cup:null,history:[]};
 function loadInto(s){store.league=s.league||null;store.cup=s.cup||null;store.history=Array.isArray(s.history)?s.history:[];store.settings={...DEF,...(s.settings||{})};}
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s)loadInto(s);}catch(e){}
@@ -381,12 +381,12 @@ function moveClouds(w,dt){for(const c of w.clouds){c.x+=c.vx*dt;c.y+=c.vy*dt;con
 const inCloud=(w,p)=>w.clouds.some(c=>(p.x-c.x)**2+(p.y-c.y)**2<(c.r*.82)**2);
 
 /* ---------- Einstellungen ---------- */
-const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[false,true]};
+const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],heat:[2,2.5,3,3.5,4,5],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[false,true]};
 const cyc=k=>{const o=OPTS[k],i=o.indexOf(store.settings[k]);store.settings[k]=o[(i+1)%o.length];save();renderSettings();};
 const mapLabel=id=>id==='rot'?'Abwechselnd':id==='zufall'?'Zufällig':mapById(id).name;
-function renderSettings(){const s=store.settings;$('#sTarget').textContent=`Rundensiege zum Matchgewinn: ${s.target}`;$('#sTime').textContent=`Rundenzeit: ${s.roundTime} s`;$('#sHp').textContent=`Treffer pro Flugzeug: ${s.hp}`;
+function renderSettings(){const s=store.settings;$('#sTarget').textContent=`Rundensiege zum Matchgewinn: ${s.target}`;$('#sTime').textContent=`Rundenzeit: ${s.roundTime} s`;$('#sHp').textContent=`Treffer pro Flugzeug: ${s.hp}`;$('#sHeat').textContent=`MG überhitzt nach: ${String(s.heat).replace('.',',')} s Dauerfeuer`;
   $('#sMap').textContent=`Karte: ${mapLabel(s.map)}`;$('#sClouds').textContent=`Ziehende Wolken: ${s.clouds?'an':'aus'}`;$('#sItems').textContent=`Items: ${s.items?'an':'aus'}`;}
-for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items']])$(id).onclick=()=>cyc(k);
+for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sHeat','heat'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items']])$(id).onclick=()=>cyc(k);
 
 /* ---------- Setup (Liga & Turnier) ---------- */
 let draft=[],setupMode='league',seedMode='order';
@@ -580,7 +580,7 @@ function drawItem(it,t){const d=ITEMS[it.type];if(it.life<2&&Math.floor(t*8)%2)r
   ctx.fillStyle='#10202f';ctx.font='400 24px "Russo One",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.icon,0,1);ctx.restore();ctx.textBaseline='alphabetic';}
 
 /* ---------- Spiel ---------- */
-const C={base:270,max:450,min:185,turn:3.4,fireCd:.14,bulletSpd:1000,bulletLife:.72,heatPer:.108,cool:.5,jam:1.4,loopDur:.8,loopCd:3,hitR:27,pickR:40};
+const C={base:270,max:450,min:185,turn:3.4,fireCd:.14,bulletSpd:1000,bulletLife:.72,cool:.5,coolDelay:.3,jam:1.4,loopDur:.8,loopCd:3,hitR:27,pickR:40};
 let game=null;
 function startMatch(){
   const pilots=[];for(const side of[-1,1])sideList(side).forEach(([id],slot)=>pilots.push({dev:id,side,slot,name:pilotName(side,slot)}));
@@ -631,8 +631,8 @@ function updatePlanes(dt){
   for(const p of g.planes){
     if(!p.alive){if(p.deadT<1.2){p.deadT+=dt;p.x+=Math.cos(p.ang)*p.speed*.45*dt;p.y+=Math.sin(p.ang)*p.speed*.45*dt;p.ang+=5*dt;if(Math.random()<dt*35)addPart(p.x,p.y,0,0,.9,6,'rgba(50,50,55,.7)',14);}continue;}
     const d=devMap[p.dev]||NEUTRAL,fx=p.fx;for(const k in fx)fx[k]=Math.max(0,fx[k]-dt);
-    p.cd-=dt;p.flash=Math.max(0,p.flash-dt);p.loopCd=Math.max(0,p.loopCd-dt);
-    if(p.jam>0){p.jam-=dt;if(p.jam<=0){p.jam=0;p.heat=.5;}}else p.heat=Math.max(0,p.heat-C.cool*dt);
+    p.cd=Math.max(-.034,p.cd-dt);if(!d.fire)p.cd=Math.max(0,p.cd);p.lastShot=(p.lastShot||0)+dt;p.flash=Math.max(0,p.flash-dt);p.loopCd=Math.max(0,p.loopCd-dt);
+    if(p.jam>0){p.jam-=dt;if(p.jam<=0){p.jam=0;p.heat=.5;}}else if(p.lastShot>C.coolDelay)p.heat=Math.max(0,p.heat-C.cool*dt);
     let tgt=C.base+(C.max-C.base)*d.thr-(C.base-C.min)*d.brk+(fx.turbo>0?130:0);
     if(p.loopT>0){p.loopT-=dt;tgt*=.55;if(p.loopT<=0){p.loopT=0;p.ang=p.loopAng+Math.PI;}}
     else{
@@ -640,10 +640,10 @@ function updatePlanes(dt){
       if(mag>.3){const r=C.turn*(fx.turbo>0?1.35:1)*Math.min(1,mag)*dt;p.ang+=clamp(angDiff(Math.atan2(d.y,d.x),p.ang),-r,r);}
       if(d.press.loop&&p.loopCd<=0&&g.state!=='count'){p.loopT=C.loopDur;p.loopAng=p.ang;p.loopCd=C.loopCd+C.loopDur;beep(260,.5,'sawtooth',.025,260);}
       else if(d.fire&&p.cd<=0&&p.jam<=0&&g.state==='play'){
-        p.cd=C.fireCd*(fx.rapid>0?.5:1);p.gun*=-1;const sp=C.bulletSpd+p.speed*.5,o=p.gun*9,c0=Math.cos(p.ang),s0=Math.sin(p.ang);
+        p.cd+=C.fireCd*(fx.rapid>0?.5:1);p.lastShot=0;p.gun*=-1;const sp=C.bulletSpd+p.speed*.5,o=p.gun*9,c0=Math.cos(p.ang),s0=Math.sin(p.ang);
         for(const da of fx.triple>0?[-.13,0,.13]:[0]){const a=p.ang+da;
           g.bullets.push({x:p.x+c0*30-s0*o,y:p.y+s0*30+c0*o,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:C.bulletLife,side:p.side,owner:p});}
-        if(fx.rapid<=0){p.heat+=C.heatPer;if(p.heat>=1){p.heat=1;p.jam=C.jam;beep(140,.35,'sawtooth',.05,-60);}}
+        if(fx.rapid<=0){p.heat+=C.fireCd/store.settings.heat;if(p.heat>=1){p.heat=1;p.jam=C.jam;beep(140,.35,'sawtooth',.05,-60);}}
         beep(p.side<0?820:700,.045,'square',.022,-320);}
     }
     p.speed+=(tgt-p.speed)*Math.min(1,dt*2.5);
