@@ -246,6 +246,23 @@ let actx=null;
 function audio(){try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume().catch(()=>{});}catch(e){}}
 function beep(f,dur,type='square',vol=.05,slide=0){const a=actx;if(!a||a.state!=='running')return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(a.destination);o.start(t);o.stop(t+dur);}
 function boom(vol=.35,dur=.7){const a=actx;if(!a||a.state!=='running')return;const n=a.sampleRate*dur,buf=a.createBuffer(1,n,a.sampleRate),d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2;const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();f.type='lowpass';f.frequency.value=700;g.gain.value=vol;s.buffer=buf;s.connect(f).connect(g).connect(a.destination);s.start();}
+let noiseBuf=null,gunBus=null;
+function noise(a){if(!noiseBuf){const n=Math.floor(a.sampleRate*.4);noiseBuf=a.createBuffer(1,n,a.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}return noiseBuf;}
+function bus(a){if(!gunBus){const c=a.createDynamicsCompressor();c.threshold.value=-16;c.knee.value=6;c.ratio.value=8;c.attack.value=.001;c.release.value=.08;const g=a.createGain();g.gain.value=.9;c.connect(g).connect(a.destination);gunBus=c;}return gunBus;}
+/* MG-Schuss: Knall (Bandpass-Rauschen), Körper (gefiltertes Rauschen), Druck (Sinus-Abfall), Mechanik-Klick */
+function gunshot(side){const a=actx;if(!a||a.state!=='running')return;const t=a.currentTime,o=bus(a),nb=noise(a),v=.9+Math.random()*.2;
+  const env=(g,peak,dec)=>{g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+.0015);g.gain.exponentialRampToValueAtTime(.0001,t+dec);};
+  const s1=a.createBufferSource(),f1=a.createBiquadFilter(),g1=a.createGain();s1.buffer=nb;s1.playbackRate.value=v;f1.type='bandpass';f1.frequency.value=side<0?2300:1900;f1.Q.value=.8;env(g1,.5,.05);
+  s1.connect(f1).connect(g1).connect(o);s1.start(t,Math.random()*.3,.07);
+  const s2=a.createBufferSource(),f2=a.createBiquadFilter(),g2=a.createGain();s2.buffer=nb;f2.type='lowpass';f2.frequency.setValueAtTime(2400,t);f2.frequency.exponentialRampToValueAtTime(180,t+.11);env(g2,.7,.13);
+  s2.connect(f2).connect(g2).connect(o);s2.start(t,Math.random()*.25,.15);
+  const k=a.createOscillator(),gk=a.createGain();k.type='sine';k.frequency.setValueAtTime(side<0?150:135,t);k.frequency.exponentialRampToValueAtTime(42,t+.07);gk.gain.setValueAtTime(.55,t);gk.gain.exponentialRampToValueAtTime(.0001,t+.09);
+  k.connect(gk).connect(o);k.start(t);k.stop(t+.1);
+  const c=a.createOscillator(),gc=a.createGain();c.type='square';c.frequency.value=3200*v;gc.gain.setValueAtTime(.05,t+.035);gc.gain.exponentialRampToValueAtTime(.0001,t+.045);c.connect(gc).connect(o);c.start(t+.034);c.stop(t+.05);}
+/* Ladehemmung: metallisches Klacken + Zischen */
+function jamSound(){const a=actx;if(!a||a.state!=='running')return;const t=a.currentTime,o=bus(a);
+  for(const dt of[0,.07]){const c=a.createOscillator(),g=a.createGain();c.type='square';c.frequency.value=1800;g.gain.setValueAtTime(.12,t+dt);g.gain.exponentialRampToValueAtTime(.0001,t+dt+.03);c.connect(g).connect(o);c.start(t+dt);c.stop(t+dt+.04);}
+  const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=noise(a);f.type='highpass';f.frequency.value=4000;g.gain.setValueAtTime(.12,t+.1);g.gain.exponentialRampToValueAtTime(.0001,t+.6);s.connect(f).connect(g).connect(o);s.start(t+.1,0,.55);}
 addEventListener('pointerdown',audio);
 
 /* ---------- Eingabe ---------- */
@@ -643,8 +660,8 @@ function updatePlanes(dt){
         p.cd+=C.fireCd*(fx.rapid>0?.5:1);p.lastShot=0;p.gun*=-1;const sp=C.bulletSpd+p.speed*.5,o=p.gun*9,c0=Math.cos(p.ang),s0=Math.sin(p.ang);
         for(const da of fx.triple>0?[-.13,0,.13]:[0]){const a=p.ang+da;
           g.bullets.push({x:p.x+c0*30-s0*o,y:p.y+s0*30+c0*o,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:C.bulletLife,side:p.side,owner:p});}
-        if(fx.rapid<=0){p.heat+=C.fireCd/store.settings.heat;if(p.heat>=1){p.heat=1;p.jam=C.jam;beep(140,.35,'sawtooth',.05,-60);}}
-        beep(p.side<0?820:700,.045,'square',.022,-320);}
+        if(fx.rapid<=0){p.heat+=C.fireCd/store.settings.heat;if(p.heat>=1){p.heat=1;p.jam=C.jam;jamSound();}}
+        gunshot(p.side);}
     }
     p.speed+=(tgt-p.speed)*Math.min(1,dt*2.5);
     const mv=p.loopT>0?p.loopAng:p.ang;p.x+=Math.cos(mv)*p.speed*dt;p.y+=Math.sin(mv)*p.speed*dt;
