@@ -251,9 +251,9 @@ addEventListener('resize',fit);fit();
 let actx=null;
 function audio(){try{if(!actx){const AC=window.AudioContext||window.webkitAudioContext;try{actx=new AC({latencyHint:'playback'});}catch(e){actx=new AC();}}if(actx.state==='suspended')actx.resume().catch(()=>{});}catch(e){}}
 function beep(f,dur,type='square',vol=.05,slide=0){const a=actx;if(!a||a.state!=='running')return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(sfxOut(a));o.start(t);o.stop(t+dur);}
-function boom(vol=.35,dur=.7){const a=actx;if(!a||a.state!=='running')return;const n=a.sampleRate*dur,buf=a.createBuffer(1,n,a.sampleRate),d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2;const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();f.type='lowpass';f.frequency.value=700;g.gain.value=vol;s.buffer=buf;s.connect(f).connect(g).connect(sfxOut(a));s.start();}
+function boom(vol=.35,dur=.7){const a=actx;if(!a||a.state!=='running')return;const t=a.currentTime,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=noise(a);f.type='lowpass';f.frequency.value=700;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(vol*.25,t+dur*.35);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f).connect(g).connect(sfxOut(a));s.start(t,Math.random()*Math.max(0,2-dur),dur+.05);}
 let noiseBuf=null,gunBus=null;
-function noise(a){if(!noiseBuf){const n=Math.floor(a.sampleRate*.4);noiseBuf=a.createBuffer(1,n,a.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}return noiseBuf;}
+function noise(a){if(!noiseBuf){const n=Math.floor(a.sampleRate*2.2);noiseBuf=a.createBuffer(1,n,a.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}return noiseBuf;}
 function bus(a){if(!gunBus){const c=a.createDynamicsCompressor();c.threshold.value=-16;c.knee.value=6;c.ratio.value=8;c.attack.value=.001;c.release.value=.08;const g=a.createGain();g.gain.value=.9;c.connect(g).connect(sfxOut(a));gunBus=c;}return gunBus;}
 /* MG-Schuss: Mündungsknall (breitbandiges Rauschen, verzerrt), Körper (tiefes Rauschen), kurzer Druckstoß, Hall/Echo */
 const GUNS={schwer:{name:'Schwer (MG)',crack:[1100,.022,.75],body:[450,.12,1],thump:[58,.07,.8],drive:4,verb:.22,slap:0},
@@ -267,9 +267,11 @@ function gunFx(a){if(fx3)return fx3;const o=bus(a);
   const dl=a.createDelay(1);dl.delayTime.value=.13;const fb=a.createGain();fb.gain.value=.25;const df=a.createBiquadFilter();df.type='lowpass';df.frequency.value=1800;const slap=a.createGain();
   slap.connect(dl);dl.connect(df).connect(fb).connect(dl);df.connect(o);
   return fx3={verb,slap};}
-function gunshot(side){const a=actx;if(!a||a.state!=='running')return;const P=GUNS[store.settings.gun]||GUNS.schwer,t=a.currentTime,o=bus(a),nb=noise(a),F=gunFx(a),v=.94+Math.random()*.12;
-  const mix=a.createGain();mix.gain.value=side<0?1:.95;const sh=shaper(a,P.drive);mix.connect(sh);sh.connect(o);
-  const sv=a.createGain();sv.gain.value=P.verb;sh.connect(sv).connect(F.verb);if(P.slap){const ss=a.createGain();ss.gain.value=P.slap;sh.connect(ss).connect(F.slap);}
+let gunChains={},gunLast=0;
+function gunChain(a,side,P,key){const id=side+key;if(gunChains[id])return gunChains[id];const o=bus(a),F=gunFx(a),mix=a.createGain();mix.gain.value=side<0?1:.95;const sh=shaper(a,P.drive);mix.connect(sh);sh.connect(o);
+  const sv=a.createGain();sv.gain.value=P.verb;sh.connect(sv).connect(F.verb);if(P.slap){const ss=a.createGain();ss.gain.value=P.slap;sh.connect(ss).connect(F.slap);}return gunChains[id]=mix;}
+function gunshot(side){const a=actx;if(!a||a.state!=='running')return;const t=a.currentTime;if(t-gunLast<.045)return;gunLast=t;
+  const key=GUNS[store.settings.gun]?store.settings.gun:'schwer',P=GUNS[key],nb=noise(a),v=.94+Math.random()*.12,mix=gunChain(a,side,P,key);
   const env=(g,peak,dec,att=.0006)=>{g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+dec);};
   const s1=a.createBufferSource(),f1=a.createBiquadFilter(),g1=a.createGain();s1.buffer=nb;s1.playbackRate.value=v;f1.type='highpass';f1.frequency.value=P.crack[0]*(side<0?1:.9);env(g1,P.crack[2],P.crack[1]);
   s1.connect(f1).connect(g1).connect(mix);s1.start(t,Math.random()*.3,P.crack[1]+.02);
