@@ -176,7 +176,7 @@ tr.lead td{color:var(--acc)}td.pts{font-family:var(--ru);font-size:30px}
 </style>
 <section id="settings" class="screen">
   <h2>Einstellungen</h2>
-  <div class="st"><button id="sTarget" data-autofocus></button><button id="sTime"></button><button id="sHp"></button><button id="sHeat"></button><button id="sGun"></button><button id="sMusic"></button><button id="sSfx"></button><button id="sMap"></button><button id="sClouds"></button><button id="sItems"></button><button data-back id="setBack">Zurück</button></div>
+  <div class="st"><button id="sTarget" data-autofocus></button><button id="sTime"></button><button id="sHp"></button><button id="sHeat"></button><button id="sGun"></button><button id="sMusic"></button><button id="sTrack"></button><button id="sSfx"></button><button id="sMap"></button><button id="sClouds"></button><button id="sItems"></button><button data-back id="setBack">Zurück</button></div>
   <p class="mut" style="font-size:22px;margin-top:24px">Gilt für alle Spiele. Für einen fairen Wettbewerb während Liga oder Turnier nicht ändern.<br>Alle Daten werden nur im Browser dieses Geräts gespeichert – für eine Sicherung „Ergebnisse &amp; Export“ nutzen.</p>
 </section>
 <section id="help" class="screen">
@@ -230,7 +230,7 @@ const BULCOL=['#ffe08a','#bff0ff'];
 
 /* ---------- Speicher ---------- */
 const KEY='skyduel-liga-v1';
-const DEF={target:5,roundTime:90,hp:4,heat:3,gun:'schwer',music:6,sfx:8,map:'rot',clouds:true,items:false};
+const DEF={target:5,roundTime:90,hp:4,heat:3,gun:'schwer',music:6,sfx:8,track:'rot',map:'rot',clouds:true,items:false};
 let store={settings:{...DEF},league:null,cup:null,history:[]};
 function loadInto(s){store.league=s.league||null;store.cup=s.cup||null;store.history=Array.isArray(s.history)?s.history:[];store.settings={...DEF,...(s.settings||{})};}
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s)loadInto(s);}catch(e){}
@@ -278,7 +278,7 @@ function jamSound(){const a=actx;if(!a||a.state!=='running')return;const t=a.cur
 /* MUSIK-START: prozeduraler Synthwave/Rock-Soundtrack (eigene Kompositionen) */
 let sfxG=null;function sfxOut(a){if(!sfxG){sfxG=a.createGain();sfxG.connect(a.destination);}sfxG.gain.value=store.settings.sfx/8;return sfxG;}
 const mtof=m=>440*2**((m-69)/12);
-const CH={Em:[40,3],C:[36,4],G:[43,4],D:[38,4],F:[41,4],A:[45,4]};
+const CH={Em:[40,3],C:[36,4],G:[43,4],D:[38,4],F:[41,4],A:[45,4],Am:[45,3],Dm:[38,3]};
 function chordNotes(n){const[r,t]=CH[n];return[r+24,r+24+t,r+31].map(x=>{while(x<55)x+=12;while(x>71)x-=12;return x;}).sort((a,b)=>a-b);}
 const shCache={};function curve(k){if(!shCache[k]){const n=2048,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(k*x)/Math.tanh(k);}shCache[k]=c;}return shCache[k];}
 function makeIR(a,dur,dec,gated){const n=Math.floor(a.sampleRate*dur),b=a.createBuffer(2,n,a.sampleRate);
@@ -329,9 +329,30 @@ const GAME_LEAD=[[[0,71,4],[4,76,4],[8,78,2],[10,79,6]],[[0,78,2],[2,76,2],[4,74
   [[0,76,2],[2,79,2],[4,83,8],[12,81,2],[14,79,2]],[[0,76,6],[6,72,2],[8,76,4],[12,79,4]],[[0,78,4],[4,79,4],[8,81,4],[12,83,4]],[[0,81,12],[12,78,4]]];
 const MENU_LEAD=[[[0,76,8],[8,74,4],[12,71,4]],[[0,72,8],[8,76,8]],[[0,74,8],[8,71,4],[12,67,4]],[[0,69,16]],[[0,76,8],[8,78,4],[12,79,4]],[[0,81,8],[8,79,4],[12,76,4]],[[0,74,8],[8,79,8]],[[0,78,16]]];
 const VICT_LEAD=[[[0,74,2],[2,78,2],[4,81,4],[8,86,8]],[[0,83,4],[4,81,4],[8,79,4],[12,78,4]],[[0,76,4],[4,81,4],[8,85,8]],[[0,86,16]]];
-function playLead(a,N,bars,bi,i,t,sp){const ph=bars[((bi%bars.length)+bars.length)%bars.length];
-  ph.forEach(([st,m,l],k)=>{if(st!==i)return;const prev=k>0?ph[k-1][1]:null;I.lead(a,N,t,l*sp*.95,m,1,prev!==null&&Math.abs(prev-m)<=2?prev:null);});}
+function playLead(a,N,bars,bi,i,t,sp,v=1){const ph=bars[((bi%bars.length)+bars.length)%bars.length];
+  ph.forEach(([st,m,l],k)=>{if(st!==i)return;const prev=k>0?ph[k-1][1]:null;I.lead(a,N,t,l*sp*.95,m,v,prev!==null&&Math.abs(prev-m)<=2?prev:null);});}
 const groot=r=>r<40?r+12:r;
+/* Spielmusik: drei melodische Synthwave-Stücke, 32 Takte: Intro 4 · Strophe 8 · Refrain 8 · Break 4 · Refrain 8 */
+const TRACKS={
+  g1:{name:'Nachtflug',bpm:108,prog:['Am','F','C','G'],arp:[0,1,2,3,2,1,0,1],arpRate:16,bass:'oct',guitar:false,
+    lead:[[[0,76,6],[6,74,2],[8,72,4],[12,76,4]],[[0,81,8],[8,79,4],[12,77,4]],[[0,76,6],[6,79,2],[8,76,4],[12,72,4]],[[0,74,12],[12,71,4]],
+          [[0,72,4],[4,76,4],[8,81,6],[14,83,2]],[[0,84,8],[8,81,4],[12,77,4]],[[0,79,6],[6,76,2],[8,79,4],[12,84,4]],[[0,83,8],[8,79,8]]]},
+  g2:{name:'Horizont',bpm:112,prog:['F','G','Em','Am'],arp:[0,2,1,3],arpRate:8,bass:'pulse',guitar:true,
+    lead:[[[0,72,4],[4,77,4],[8,81,8]],[[0,79,4],[4,74,4],[8,79,6],[14,81,2]],[[0,83,8],[8,79,4],[12,76,4]],[[0,81,12],[12,76,4]],
+          [[0,77,4],[4,81,4],[8,84,6],[14,81,2]],[[0,83,4],[4,81,4],[8,79,8]],[[0,76,4],[4,79,4],[8,83,4],[12,79,4]],[[0,81,16]]]},
+  g3:{name:'Neonküste',bpm:104,prog:['Em','C','G','D'],arp:[0,1,2,3,2,1,2,3],arpRate:16,bass:'pulse',guitar:true,lead:GAME_LEAD}
+};
+function synthSong(V){return{bpm:V.bpm,play(a,N,s,t,sp){const bar=Math.floor(s/16)%32,i=s%16,ch=V.prog[bar%V.prog.length],r=CH[ch][0],nt=chordNotes(ch);
+  const sec=bar<4?'intro':bar<12?'verse':bar<20?'chorus':bar<24?'break':'chorus2',soft=sec==='intro'||sec==='break';
+  if(soft){if(i===0)I.kick(a,N,t,.55);if(bar===23&&i>=8&&i%2===0)I.snare(a,N,t,.3+(i-8)/8*.5);}
+  else{if(i%4===0)I.kick(a,N,t,sec==='verse'?.75:.9);if(i===4||i===12)I.snare(a,N,t,sec==='verse'?.65:.9);if(i%2===0)I.hat(a,N,t,i%4===2?.6:.3,sec!=='verse'&&i===14);}
+  if(i===0&&(bar===12||bar===24))I.crash(a,N,t,.7);
+  if(i===0)I.pad(a,N,t,sp*16,nt,soft?1.25:.85);
+  if(soft){if(i===0)I.bass(a,N,t,sp*15,r,.65);}else if(i%2===0)I.bass(a,N,t,sp*1.8,r+(V.bass==='oct'&&i%4===2?12:0),i%4===0?.85:.6);
+  if(bar>=2){const an=arpUp(nt),k=V.arpRate===16?i:i/2;if(V.arpRate===16||i%2===0)I.arp(a,N,t,sp*(V.arpRate===16?.9:1.8),an[V.arp[k%V.arp.length]]+12,soft?.75:.45,i%4<2?-.45:.45);}
+  if(V.guitar&&sec==='chorus2'&&(i===0||i===8))I.guitar(a,N,t,sp*8,groot(r),false,.45);
+  if(sec==='chorus')playLead(a,N,V.lead,bar-12,i,t,sp,.85);
+  if(sec==='chorus2')playLead(a,N,V.lead,bar-24,i,t,sp,.95);}};}
 const arpUp=nt=>[nt[0],nt[1],nt[2],nt[0]+12],ARP=[0,1,2,3,2,1,2,3];
 const SONGS={
   menu:{bpm:92,play(a,N,s,t,sp){const bar=Math.floor(s/16)%16,i=s%16,ch=PROG[bar%4],r=CH[ch][0],nt=chordNotes(ch),full=bar>=8;
@@ -340,17 +361,7 @@ const SONGS={
     if(i%4===0)I.bass(a,N,t,sp*3.5,r,.7);
     if(full){if(i===0||i===10)I.kick(a,N,t,.9);if(i===8)I.snare(a,N,t);if(i%4===2)I.hat(a,N,t,.5);if(i===0)I.guitar(a,N,t,sp*15,groot(r),false,.55);playLead(a,N,MENU_LEAD,bar-8,i,t,sp);if(bar===8&&i===0)I.crash(a,N,t);}
     else if(i===0)I.kick(a,N,t,.5);}},
-  game:{bpm:128,play(a,N,s,t,sp){const bar=Math.floor(s/16)%24,i=s%16,ch=PROG[bar%4],r=CH[ch][0],nt=chordNotes(ch),sec=bar<8?'A':bar<16?'B':bar<20?'C':'D';
-    if(sec!=='C'){if(i%4===0)I.kick(a,N,t);if(i===4||i===12)I.snare(a,N,t);I.hat(a,N,t,i%4===2?1:.5,i%4===2&&sec==='B');}
-    else if(i===0||i===8)I.kick(a,N,t,.8);
-    if(sec==='D'){if(bar===23){if(i%2===0)I.snare(a,N,t,.35+i/16*.6);}else if(bar>=21&&i%4===2)I.snare(a,N,t,.3+(bar-20)*.12);}
-    if(i===0&&(bar===0||bar===8))I.crash(a,N,t);
-    if(sec==='C'){if(i===0)I.bass(a,N,t,sp*15,r,.8);}else I.bass(a,N,t,sp*.9,r+(i%2?12:0),i%4===0?1:.75);
-    I.arp(a,N,t,sp*.9,arpUp(nt)[ARP[i%8]]+12,sec==='C'?.9:.55,i%2?.4:-.4);
-    if(i===0&&sec!=='A'&&sec!=='D')I.pad(a,N,t,sp*16,nt,sec==='C'?1.2:.7);
-    if(sec==='A'||sec==='D'){if(i%2===0)I.guitar(a,N,t,sp*2,groot(r),true,i%4===0?1:.8);}
-    else if(sec==='B'&&(i===0||i===8))I.guitar(a,N,t,sp*8,groot(r),false,.9);
-    if(sec==='B')playLead(a,N,GAME_LEAD,bar-8,i,t,sp);}},
+  g1:synthSong(TRACKS.g1),g2:synthSong(TRACKS.g2),g3:synthSong(TRACKS.g3),
   sudden:{bpm:140,play(a,N,s,t,sp){const bar=Math.floor(s/16)%8,i=s%16,ch=['Em','F','Em','D'][bar%4],r=CH[ch][0],nt=chordNotes(ch);
     if(i%4===0||i===14)I.kick(a,N,t);if(i===4||i===12)I.snare(a,N,t);I.hat(a,N,t,i%2?.45:.9);
     if(i===0&&bar%4===0)I.crash(a,N,t);
@@ -365,6 +376,7 @@ const SONGS={
     if(bar<3){if(i%4===0)I.kick(a,N,t);if(i===4||i===12)I.snare(a,N,t);if(bar===2&&i>=12)I.snare(a,N,t,.6);}else if(i===0)I.kick(a,N,t);
     playLead(a,N,VICT_LEAD,bar,i,t,sp);}}
 };
+let curTrack='g1',trackN=0;function pickTrack(){const t=store.settings.track;curTrack=t==='rot'?['g1','g2','g3'][trackN++%3]:t;return curTrack;}
 const MUS={mode:null,want:'menu',s:0,next:0,beat:.5,sp:.125};
 function setMusic(m){MUS.want=m;}
 function muffle(on){if(actx&&MN)MN.muff.frequency.setTargetAtTime(on?650:18000,actx.currentTime,.08);}
@@ -516,12 +528,12 @@ function moveClouds(w,dt){for(const c of w.clouds){c.x+=c.vx*dt;c.y+=c.vy*dt;con
 const inCloud=(w,p)=>w.clouds.some(c=>(p.x-c.x)**2+(p.y-c.y)**2<(c.r*.82)**2);
 
 /* ---------- Einstellungen ---------- */
-const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],heat:[2,2.5,3,3.5,4,5],gun:['schwer','knackig','echo'],music:[6,8,10,0,2,4],sfx:[8,10,0,2,4,6],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[false,true]};
+const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],heat:[2,2.5,3,3.5,4,5],gun:['schwer','knackig','echo'],music:[6,8,10,0,2,4],track:['rot','g1','g2','g3'],sfx:[8,10,0,2,4,6],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[false,true]};
 const cyc=k=>{const o=OPTS[k],i=o.indexOf(store.settings[k]);store.settings[k]=o[(i+1)%o.length];save();renderSettings();if(k==='gun'){audio();for(let j=0;j<5;j++)setTimeout(()=>gunshot(-1),j*140);}};
 const mapLabel=id=>id==='rot'?'Abwechselnd':id==='zufall'?'Zufällig':mapById(id).name;
-function renderSettings(){const s=store.settings;$('#sTarget').textContent=`Rundensiege zum Matchgewinn: ${s.target}`;$('#sTime').textContent=`Rundenzeit: ${s.roundTime} s`;$('#sHp').textContent=`Treffer pro Flugzeug: ${s.hp}`;$('#sGun').textContent=`MG-Sound: ${GUNS[s.gun].name}`;$('#sMusic').textContent=`Musik: ${s.music?s.music+' / 10':'aus'}`;$('#sSfx').textContent=`Effekte: ${s.sfx?s.sfx+' / 10':'aus'}`;$('#sHeat').textContent=`MG überhitzt nach: ${String(s.heat).replace('.',',')} s Dauerfeuer`;
+function renderSettings(){const s=store.settings;$('#sTarget').textContent=`Rundensiege zum Matchgewinn: ${s.target}`;$('#sTime').textContent=`Rundenzeit: ${s.roundTime} s`;$('#sHp').textContent=`Treffer pro Flugzeug: ${s.hp}`;$('#sGun').textContent=`MG-Sound: ${GUNS[s.gun].name}`;$('#sMusic').textContent=`Musik: ${s.music?s.music+' / 10':'aus'}`;$('#sTrack').textContent=`Spielmusik: ${s.track==='rot'?'Abwechselnd':TRACKS[s.track].name}`;$('#sSfx').textContent=`Effekte: ${s.sfx?s.sfx+' / 10':'aus'}`;$('#sHeat').textContent=`MG überhitzt nach: ${String(s.heat).replace('.',',')} s Dauerfeuer`;
   $('#sMap').textContent=`Karte: ${mapLabel(s.map)}`;$('#sClouds').textContent=`Ziehende Wolken: ${s.clouds?'an':'aus'}`;$('#sItems').textContent=`Items: ${s.items?'an':'aus'}`;}
-for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sHeat','heat'],['#sGun','gun'],['#sMusic','music'],['#sSfx','sfx'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items']])$(id).onclick=()=>cyc(k);
+for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sHeat','heat'],['#sGun','gun'],['#sMusic','music'],['#sTrack','track'],['#sSfx','sfx'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items']])$(id).onclick=()=>cyc(k);
 
 /* ---------- Setup (Liga & Turnier) ---------- */
 let draft=[],setupMode='league',seedMode='order';
@@ -721,11 +733,11 @@ function startMatch(){
   const pilots=[];for(const side of[-1,1])sideList(side).forEach(([id],slot)=>pilots.push({dev:id,side,slot,name:pilotName(side,slot)}));
   parts=[];
   game={cfg:matchCfg,world:makeWorld(matchCfg.map,store.settings.clouds),planes:pilots.map(p=>({...p,col:TEAMCOL[p.side<0?0:1][p.slot],kills:0})),bullets:[],items:[],texts:[],feed:[],score:[0,0],round:0,shake:0,state:'count',t:3,timeLeft:0,sudden:false,banner:null,time:0,started:Date.now()};
-  setMusic('game');startRound();show(null);
+  setMusic(pickTrack());startRound();show(null);
 }
 function spawnPos(side,slot,count){const ys=count===1?[540]:[380,700];let x=260,y=ys[slot];if(side>0){x=W-x;y=H-y;}return{x,y,ang:side<0?0:Math.PI};}
 function startRound(){
-  const g=game;if(MUS.want==='sudden')setMusic('game');if(g.replay)g.replay=false;else g.round++;g.bullets=[];g.items=[];g.itemT=7;g.sudden=false;g.timeLeft=store.settings.roundTime;g.state='count';g.t=3;
+  const g=game;if(MUS.want==='sudden')setMusic(curTrack);if(g.replay)g.replay=false;else g.round++;g.bullets=[];g.items=[];g.itemT=7;g.sudden=false;g.timeLeft=store.settings.roundTime;g.state='count';g.t=3;
   const cnt=s=>g.planes.filter(p=>p.side===s).length;
   for(const p of g.planes)Object.assign(p,spawnPos(p.side,p.slot,cnt(p.side)),{speed:C.base,hp:store.settings.hp,alive:true,deadT:9,cd:0,heat:0,jam:0,loopT:0,loopCd:0,flash:0,trail:[],trailT:0,smokeT:0,gun:1,fx:{shield:0,rapid:0,triple:0,turbo:0}});
   g.banner={text:'Runde '+g.round,sub:g.round===1?`Karte: ${g.world.map.name} · erstes Team mit ${store.settings.target} Rundensiegen gewinnt`:'',t:1.8};
