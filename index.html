@@ -53,16 +53,16 @@ input{font:inherit;font-size:26px;color:var(--ink);background:#0a1626;border:3px
 </section>
 
 <style>
-.trow{display:grid;grid-template-columns:48px 1.3fr 1fr 1fr 80px;gap:14px;align-items:center;margin-bottom:12px}
+.trow{display:grid;grid-template-columns:48px 1.3fr 120px 1fr 1fr 80px;gap:14px;align-items:center;margin-bottom:12px}
 .tn{font-family:var(--ru);font-size:30px;color:var(--mut);text-align:center}
 .trow button{padding:0}
 .setinfo{font-size:26px;color:var(--mut)}
 </style>
 <section id="setup" class="screen">
   <h2 id="setupTitle">Neue Liga</h2>
-  <div class="trow mut" style="font-size:22px"><span></span><span>Teamname</span><span>Pilot 1</span><span>Pilot 2</span><span></span></div>
+  <div class="trow mut" style="font-size:22px"><span></span><span>Teamname</span><span></span><span>Pilot 1</span><span>Pilot 2</span><span></span></div>
   <div id="teamRows"></div>
-  <div class="row"><button id="addTeam">+ Team</button><button id="seedBtn"></button><span id="setInfo" class="setinfo"></span></div>
+  <div class="row"><button id="addTeam">+ Team</button><button id="rndAll">Fehlende Namen würfeln</button><button id="seedBtn"></button><span id="setInfo" class="setinfo"></span></div>
   <div class="row" style="margin-top:24px"><button id="mkBtn">Spielplan erstellen</button><button data-back id="setupBack">Zurück</button></div>
 </section>
 
@@ -399,15 +399,19 @@ function openSetup(kind){setupMode=kind;
   $('#setupTitle').textContent=kind==='cup'?'Neues Turnier (K.-o.)':'Neue Liga';$('#mkBtn').textContent=kind==='cup'?'Turnierbaum erstellen':'Spielplan erstellen';
   renderSetup();show('setup');}
 function renderSetup(){
-  $('#teamRows').innerHTML=draft.map((t,i)=>`<div class="trow"><span class="tn">${i+1}</span><input data-i="${i}" data-k="name" value="${esc(t.name)}" placeholder="Teamname" maxlength="20"><input data-i="${i}" data-k="0" value="${esc(t.players[0])}" placeholder="Pilot 1" maxlength="14"><input data-i="${i}" data-k="1" value="${esc(t.players[1])}" placeholder="Pilot 2" maxlength="14"><button data-del="${i}" ${draft.length<=2?'disabled':''} aria-label="Team entfernen">✕</button></div>`).join('');
+  $('#teamRows').innerHTML=draft.map((t,i)=>`<div class="trow"><span class="tn">${i+1}</span><input data-i="${i}" data-k="name" value="${esc(t.name)}" placeholder="Teamname" maxlength="20"><button data-rnd="${i}" aria-label="Zufälliger Teamname">Zufall</button><input data-i="${i}" data-k="0" value="${esc(t.players[0])}" placeholder="Pilot 1" maxlength="14"><input data-i="${i}" data-k="1" value="${esc(t.players[1])}" placeholder="Pilot 2" maxlength="14"><button data-del="${i}" ${draft.length<=2?'disabled':''} aria-label="Team entfernen">✕</button></div>`).join('');
   $('#addTeam').disabled=draft.length>=8;
   const n=draft.length;$('#seedBtn').hidden=setupMode!=='cup';$('#seedBtn').textContent=SEEDS[seedMode];
   if(setupMode==='cup'){const m=n-1+(n>=4?1:0);$('#setInfo').textContent=`${n} Teams → ${m} Spiele${n>=4?' inkl. Platz 3':''}`;}
   else{const m=n*(n-1)/2;$('#setInfo').textContent=`${n} Teams → ${m} Spiele, ca. ${Math.round(m*9/5)*5} Minuten`;}
 }
 $('#teamRows').addEventListener('input',e=>{const t=e.target,i=+t.dataset.i;if(!draft[i])return;if(t.dataset.k==='name')draft[i].name=t.value;else draft[i].players[+t.dataset.k]=t.value;});
-$('#teamRows').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;draft.splice(+b.dataset.del,1);renderSetup();navEls()[0]?.focus();});
+$('#teamRows').addEventListener('click',e=>{const r=e.target.closest('[data-rnd]');if(r){const i=+r.dataset.rnd;draft[i].name=rndName(i);renderSetup();$(`[data-rnd="${i}"]`).focus();beep(700,.05);return;}const b=e.target.closest('[data-del]');if(!b)return;draft.splice(+b.dataset.del,1);renderSetup();navEls()[0]?.focus();});
 $('#addTeam').onclick=()=>{draft.push({name:'Team '+(draft.length+1),players:['','']});renderSetup();};
+const TEAMNAMES=['Rote Barone','Wolkenbrecher','Turbulenzen','Propellerköpfe','Bruchpiloten','Himmelsstürmer','Thermikjäger','Die Landeklappen','Kerosinkönige','Looping-Lords','Sky Sharks','Gegenwind','Rückenwind','Aufwind','Seitenwind','Platzrunde','Tower-Rebellen','Flugrost','Wackelflügel','Kondensstreifen','Fliegende Fische','Die Schwalben','Albatrosse','Gewitterzellen','Nachbrenner','Trudelmeister','Volle Pulle','Mayday Crew','Bodeneffekt','Hangar-Helden','Höhenruder','Querruder-Chaos','Luftlöcher','Nebelkrähen','Sturzflieger','Steigflug','Rollbahn-Rowdys','Funkstille','Kompassnadeln','Die Doppeldecker','Bruchlandung','Sinkflug','Flugente','Die Kunstflieger','Blaue Blitze','Orkan','Windhosen','Kerosin-Kobolde'];
+const isDefault=t=>!t.name.trim()||/^Team \d+$/.test(t.name.trim());
+function rndName(i){const used=new Set(draft.filter((_,k)=>k!==i).map(t=>t.name.trim()));const free=TEAMNAMES.filter(n=>!used.has(n)&&n!==draft[i].name);return free[Math.floor(Math.random()*free.length)]||draft[i].name;}
+$('#rndAll').onclick=()=>{draft.forEach((t,i)=>{if(isDefault(t))t.name=rndName(i);});renderSetup();$('#rndAll').focus();};
 $('#seedBtn').onclick=()=>{const o=['order','random',...(leagueHasResults()?['league']:[])];seedMode=o[(o.indexOf(seedMode)+1)%o.length];renderSetup();};
 $('#setupBack').onclick=()=>setupMode==='cup'?(store.cup?openCup():show('menu')):(store.league?openLeague():show('menu'));
 $('#mkBtn').onclick=()=>{
