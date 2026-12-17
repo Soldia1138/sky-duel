@@ -178,7 +178,7 @@ tr.lead td{color:var(--acc)}td.pts{font-family:var(--ru);font-size:30px}
 <section id="settings" class="screen">
   <h2>Einstellungen</h2>
   <div class="st"><button id="sTarget" data-autofocus></button><button id="sTime"></button><button id="sHp"></button><button id="sHeat"></button><button id="sGun"></button><button id="sMusic"></button><button id="sSfx"></button><button id="sMap"></button><button id="sClouds"></button><button id="sItems"></button><button id="sEvents"></button><button data-back id="setBack">Zurück</button></div>
-  <p class="mut" style="font-size:22px;margin-top:24px">Gilt für alle Spiele. Für einen fairen Wettbewerb während Liga oder Turnier nicht ändern.<br>Alle Daten werden nur im Browser dieses Geräts gespeichert – für eine Sicherung „Ergebnisse &amp; Export“ nutzen.</p>
+  <p class="mut" style="font-size:22px;margin-top:24px">Gilt für alle Spiele. Für einen fairen Wettbewerb während Liga oder Turnier nicht ändern.<br>Alle Daten werden nur im Browser dieses Geräts gespeichert – für eine Sicherung „Ergebnisse &amp; Export“ nutzen.<br>Rock-Stücke „Afterburner“, „Tiefflug“ und „Luftschlacht“: erstellt mit Eleven Music (ElevenLabs).</p>
 </section>
 <section id="help" class="screen">
   <div class="row sb"><h2>Steuerung &amp; Regeln</h2><button data-back data-autofocus id="helpBack">Zurück</button></div>
@@ -455,17 +455,29 @@ const SONGS={
     if(bar<3){if(i%4===0)I.kick(a,N,t);if(i===4||i===12)I.snare(a,N,t);if(bar===2&&i>=12)I.snare(a,N,t,.6);}else if(i===0)I.kick(a,N,t);
     playLead(a,N,VICT_LEAD,bar,i,t,sp);}}
 };
-let curTrack='g1',trackN=0;/* Rotation pro Runde: Synthwave und Rock im Wechsel */
-const ROT=['r1','g1','r2','g2','r3','g3'];function pickTrack(){return curTrack=ROT[trackN++%ROT.length];}
+let curTrack='g1',trackN=0;/* Fertige Rock-Stücke als Audiodatei (erzeugt mit Eleven Music von ElevenLabs). Werden im Hintergrund geladen;
+   solange eine Datei fehlt, springt die Rotation zum nächsten Stück. */
+const FILES={f1:{url:'musik/rock-1.mp3',name:'Afterburner'},f2:{url:'musik/rock-2.mp3',name:'Tiefflug'},f3:{url:'musik/rock-3.mp3',name:'Luftschlacht'}};
+const fileBuf={};let fileSrc=null,filesReq=false;
+function loadFiles(a){if(filesReq)return;filesReq=true;for(const k in FILES)fetch(FILES[k].url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();})
+  .then(b=>new Promise((ok,no)=>a.decodeAudioData(b,ok,no))).then(buf=>{fileBuf[k]=buf;}).catch(()=>{});}
+function stopFile(t){if(!fileSrc)return;const{src,g}=fileSrc;fileSrc=null;try{g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+.35);src.stop(t+.4);}catch(e){}}
+function fileSong(k){return{bpm:120,file:true,play(a,N,s,t){if(s!==0||!fileBuf[k])return;stopFile(t);const src=a.createBufferSource(),g=a.createGain();src.buffer=fileBuf[k];src.loop=true;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.03);src.connect(g).connect(N.muff);src.start(t);fileSrc={src,g};}};}
+for(const k in FILES)SONGS[k]=fileSong(k);
+/* Rotation pro Runde: Synthwave, Rock-Datei, programmierter Rock im Wechsel */
+const ROT=['f1','g1','r1','f2','g2','r2','f3','g3','r3'];
+function pickTrack(){for(let n=0;n<ROT.length;n++){const k=ROT[trackN++%ROT.length];if(!FILES[k]||fileBuf[k])return curTrack=k;}return curTrack='g1';}
 const MUS={mode:null,want:'menu',s:0,next:0,beat:.5,sp:.125};
 function setMusic(m){MUS.want=m;}
 function muffle(on){if(actx&&MN)MN.muff.frequency.setTargetAtTime(on?650:18000,actx.currentTime,.08);}
 function musStep(a,N){
   if(MUS.want!==MUS.mode&&(MUS.mode===null||MUS.s%4===0)){const prev=MUS.mode;MUS.mode=MUS.want;MUS.s=0;MUS.sp=60/SONGS[MUS.mode].bpm/4;MUS.beat=MUS.sp*4;
+    if(prev&&SONGS[prev].file)stopFile(MUS.next);
     N.dL.delayTime.setValueAtTime(MUS.sp*3,MUS.next);N.dR.delayTime.setValueAtTime(MUS.sp*3,MUS.next);if(prev&&MUS.mode!=='menu')I.crash(a,N,MUS.next,.8);}
   if(SONGS[MUS.mode].play(a,N,MUS.s,MUS.next,MUS.sp)==='done')MUS.want='menu';
   MUS.s++;MUS.next+=MUS.sp;}
-function musTick(){const a=actx;if(!a||a.state!=='running')return;const N=musNodes(a);
+function musTick(){const a=actx;if(!a||a.state!=='running')return;const N=musNodes(a);loadFiles(a);
   N.vol.gain.setTargetAtTime(musVol(),a.currentTime,.1);if(sfxG)sfxG.gain.value=store.settings.sfx/8;
   if(store.settings.music===0){MUS.next=0;return;}
   if(!MUS.next||MUS.next<a.currentTime-1)MUS.next=a.currentTime+.1;
