@@ -302,7 +302,13 @@ function musNodes(a){if(MN)return MN;
   const dIn=a.createGain(),dL=a.createDelay(2),dR=a.createDelay(2),fb=a.createGain(),pL=a.createStereoPanner(),pR=a.createStereoPanner(),dlp=a.createBiquadFilter();
   fb.gain.value=.35;pL.pan.value=-.7;pR.pan.value=.7;dlp.type='lowpass';dlp.frequency.value=3200;
   dIn.connect(dL);dL.connect(pL).connect(mix);dL.connect(dR);dR.connect(pR).connect(mix);dR.connect(dlp).connect(fb).connect(dL);
-  return MN={vol,muff,mix,pump,rev,grev,dIn,dL,dR};}
+  const gbus=(k,pan,out,lp,lvl,rv,dl=0)=>{const pre=a.createGain(),sh=a.createWaveShaper();sh.curve=curve(k);sh.oversample='2x';const hp=a.createBiquadFilter();hp.type='highpass';hp.frequency.value=90;
+    const lo=a.createBiquadFilter();lo.type='peaking';lo.frequency.value=130;lo.gain.value=3;const mid=a.createBiquadFilter();mid.type='peaking';mid.frequency.value=650;mid.Q.value=.8;mid.gain.value=-3;
+    const pr=a.createBiquadFilter();pr.type='peaking';pr.frequency.value=2600;pr.gain.value=4;const cab=a.createBiquadFilter();cab.type='lowpass';cab.frequency.value=lp;cab.Q.value=.9;
+    const g=a.createGain();g.gain.value=lvl;const p=a.createStereoPanner();p.pan.value=pan;pre.connect(sh).connect(hp).connect(lo).connect(mid).connect(pr).connect(cab).connect(g).connect(p).connect(out);send(g,rev,rv);if(dl)send(g,dIn,dl);return pre;};
+  /* Rock-Gitarren: je ein Verzerrer-Bus, Rhythmus doppelt (links/rechts), zwei Lead-Spuren für zweistimmige Soli */
+  const gtL=gbus(16,-.7,mix,5200,.17,.1),gtR=gbus(16,.7,mix,5200,.17,.1),ldA=gbus(40,-.12,mix,4600,.1,.4,.3),ldB=gbus(40,.32,mix,4200,.075,.4,.3);
+  return MN={vol,muff,mix,pump,rev,grev,dIn,dL,dR,gtL,gtR,ldA,ldB};}
 function vca(a,t,att,peak,hold,rel){const g=a.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+att);g.gain.setValueAtTime(peak,t+att+hold);g.gain.exponentialRampToValueAtTime(.0001,t+att+hold+rel);return g;}
 function send(src,node,amt){const g=src.context.createGain();g.gain.value=amt;src.connect(g).connect(node);}
 const I={
@@ -332,6 +338,23 @@ const I={
     const pre=a.createGain();pre.gain.value=.5;pre.connect(sh).connect(hp).connect(pk).connect(lp).connect(g).connect(p).connect(N.mix);if(!mute)send(g,N.rev,.25);
     for(const iv of[0,7,12])for(const dt of[-4,4]){const o=a.createOscillator();o.type='sawtooth';o.frequency.value=mtof(root+iv);o.detune.value=dt;o.connect(pre);o.start(t);o.stop(t+d+.4);}}
 };
+/* Rock-Instrumente: verzerrte Rhythmus- und Lead-Gitarre, E-Bass, Toms */
+Object.assign(I,{
+  rgtr(a,N,t,d,root,mute,v=1){for(const[bus,dt]of[[N.gtL,0],[N.gtR,.009]]){const t0=t+dt,f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=mute?650:4800;
+      const g=mute?vca(a,t0,.002,.5*v,.035,.09):vca(a,t0,.003,.5*v,Math.max(0,d-.06),.18);f.connect(g).connect(bus);
+      for(const iv of[0,7,12]){const o=a.createOscillator();o.type='sawtooth';o.frequency.value=mtof(root+iv);o.detune.value=(Math.random()-.5)*10;o.connect(f);o.start(t0);o.stop(t0+d+.3);}}},
+  rbass(a,N,t,d,m,v=1){const f=a.createBiquadFilter();f.type='lowpass';f.Q.value=2;f.frequency.setValueAtTime(1500,t);f.frequency.exponentialRampToValueAtTime(380,t+.12);const sh=a.createWaveShaper();sh.curve=curve(2);
+    const g=vca(a,t,.003,.2*v,Math.max(0,d-.03),.06);f.connect(sh).connect(g).connect(N.mix);
+    const o=a.createOscillator();o.type='sawtooth';o.frequency.value=mtof(m);o.connect(f);const s2=a.createOscillator(),gs=a.createGain();s2.type='sine';s2.frequency.value=mtof(m);gs.gain.value=.45;s2.connect(gs).connect(g);
+    for(const x of[o,s2]){x.start(t);x.stop(t+d+.1);}},
+  rlead(a,N,t,d,m,v=1,from=null,bus=N.ldA){const g=vca(a,t,.006,.55*v,Math.max(0,d-.05),.16);g.connect(bus);
+    const lfo=a.createOscillator(),lg=a.createGain();lfo.frequency.value=5.2;lg.gain.setValueAtTime(0,t);lg.gain.setValueAtTime(0,t+Math.min(.22,d*.5));lg.gain.linearRampToValueAtTime(d>.3?28:0,t+Math.min(.6,d));lfo.connect(lg);lfo.start(t);lfo.stop(t+d+.25);
+    for(const dt of[-5,5]){const o=a.createOscillator();o.type='sawtooth';o.detune.value=dt;
+      if(from!==null){o.frequency.setValueAtTime(mtof(from),t);o.frequency.setValueAtTime(mtof(from),t+.03);o.frequency.exponentialRampToValueAtTime(mtof(m),t+.13);}else o.frequency.value=mtof(m);
+      lg.connect(o.detune);o.connect(g);o.start(t);o.stop(t+d+.25);}},
+  tom(a,N,t,f0,v=1){const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.setValueAtTime(f0*1.6,t);o.frequency.exponentialRampToValueAtTime(f0,t+.06);g.gain.setValueAtTime(.55*v,t);g.gain.exponentialRampToValueAtTime(.0001,t+.35);o.connect(g).connect(N.mix);send(g,N.grev,.5);o.start(t);o.stop(t+.36);
+    const s=a.createBufferSource(),bf=a.createBiquadFilter(),gn=a.createGain();s.buffer=noise(a);bf.type='bandpass';bf.frequency.value=f0*4;gn.gain.setValueAtTime(.12*v,t);gn.gain.exponentialRampToValueAtTime(.0001,t+.08);s.connect(bf).connect(gn).connect(N.mix);s.start(t,Math.random(),.1);}
+});
 const PROG=['Em','C','G','D'];
 const GAME_LEAD=[[[0,71,4],[4,76,4],[8,78,2],[10,79,6]],[[0,78,2],[2,76,2],[4,74,4],[8,76,8]],[[0,71,4],[4,74,4],[8,79,4],[12,78,4]],[[0,81,6],[6,78,2],[8,74,8]],
   [[0,76,2],[2,79,2],[4,83,8],[12,81,2],[14,79,2]],[[0,76,6],[6,72,2],[8,76,4],[12,79,4]],[[0,78,4],[4,79,4],[8,81,4],[12,83,4]],[[0,81,12],[12,78,4]]];
@@ -361,6 +384,53 @@ function synthSong(V){return{bpm:V.bpm,play(a,N,s,t,sp){const bar=Math.floor(s/1
   if(V.guitar&&sec==='chorus2'&&(i===0||i===8))I.guitar(a,N,t,sp*8,groot(r),false,.45);
   if(sec==='chorus')playLead(a,N,V.lead,bar-12,i,t,sp,.85);
   if(sec==='chorus2')playLead(a,N,V.lead,bar-24,i,t,sp,.95);}};}
+/* Rockmusik: drei Stücke mit doppelt eingespielten Rhythmusgitarren, E-Bass, Schlagzeug und zweistimmigem Gitarrensolo.
+   Gitarren-Notation je Takt (16 Sechzehntel): Großbuchstabe = offener Powerchord (klingt bis zum nächsten Zeichen),
+   Kleinbuchstabe = abgedämpfter Anschlag, '.' = weiterklingen, '-' = Stille. K/k = B (Bb), X/x = tiefes D (Drop-D). */
+const GR={X:38,E:40,F:41,G:43,A:45,K:46,B:47,C:48,D:50};
+function gbar(str){const ev=[];for(let i=0;i<16;i++){const c=str[i];if(c==='.')continue;if(c==='-'){ev.push({i,stop:1});continue;}
+  const up=c.toUpperCase(),mute=c!==up;ev.push({i,r:GR[up],mute});}
+  ev.forEach((e,k)=>{let j=16;for(let q=k+1;q<ev.length;q++){j=ev[q].i;break;}e.len=j-e.i;});return ev.filter(e=>!e.stop);}
+const gcache={};const gb=s=>gcache[s]||(gcache[s]=gbar(s));
+function third(m,sc){for(const iv of[3,4]){if(sc.includes((m-iv+120)%12))return m-iv;}return m-4;}
+const ROCK={
+  r1:{name:'Steilflug',bpm:132,sc:[4,6,7,9,11,0,2],
+    verse:['e.e.e.G.e.e.A.G.','e.e.e.G.e.e.D.C.','c.c.c.c.c.c.D.D.','d.d.d.d.D...B...'],
+    chorus:['C..C..C.G..G..G.','D..D..D.E..E..E.','C..C..C.G..G..G.','D..D..D.D.D.B.B.'],
+    vk:[0,8,10],ck:[0,6,8,14],half:false,
+    lead:[[[0,72,6],[6,71,2],[8,67,8]],[[0,74,6],[6,72,2],[8,71,8]],[[0,72,4],[4,76,4],[8,79,6],[14,78,2]],[[0,76,12],[12,74,2],[14,71,2]],
+          [[0,79,6],[6,78,2],[8,76,4],[12,74,4]],[[0,74,4],[4,76,4],[8,78,8]],[[0,79,4],[4,81,4],[8,83,6],[14,81,2]],[[0,79,8],[8,76,8]]]},
+  r2:{name:'Rückenwind',bpm:118,sc:[9,11,0,2,4,5,7],
+    verse:['A...a.a.A...a.a.','F...f.f.F...f.f.','C...c.c.C...c.c.','G...g.g.G.G.E...'],
+    chorus:['F.......G.......','A.......A...G.E.','F.......G.......','E.......E.E.E.E.'],
+    vk:[0,7,8],ck:[0,10],half:true,
+    lead:[[[0,72,4],[4,74,4],[8,76,8]],[[0,76,4],[4,79,4],[8,77,4],[12,76,4]],[[0,72,4],[4,74,4],[8,76,4],[12,79,4]],[[0,80,12],[12,76,4]],
+          [[0,81,6],[6,79,2],[8,77,4],[12,76,4]],[[0,76,6],[6,74,2],[8,72,8]],[[0,74,4],[4,76,4],[8,77,4],[12,79,4]],[[0,76,16]]]},
+  r3:{name:'Sturzflug',bpm:146,sc:[2,4,5,7,9,10,0],
+    verse:['x.xxx.xxx.xxF.G.','x.xxx.xxx.xxA.G.','k.kkk.kkk.kkA.A.','c.ccc.ccc.ccA.A.'],
+    chorus:['X..X..X.K..K..K.','C..C..C.A..A..A.','X..X..X.K..K..K.','C..C..C.A.A.A.A.'],
+    vk:[0,2,3,8,10,11],ck:[0,3,6,8,11,14],half:false,
+    lead:[[[0,74,4],[4,77,4],[8,81,6],[14,79,2]],[[0,79,4],[4,76,4],[8,76,8]],[[0,74,4],[4,77,4],[8,82,4],[12,81,4]],[[0,79,8],[8,76,4],[12,73,4]],
+          [[0,81,6],[6,82,2],[8,81,4],[12,77,4]],[[0,79,6],[6,77,2],[8,76,8]],[[0,74,2],[2,77,2],[4,81,4],[8,86,8]],[[0,85,8],[8,81,8]]]}
+};
+/* 32 Takte: Intro 4 (Riff, Schlagzeug ab Takt 3) · Strophe 8 · Refrain 8 mit Gitarrenmelodie · Break 4 mit Tom-Fill · Solo 8 zweistimmig */
+function rockSong(V){let root=40;return{bpm:V.bpm,play(a,N,s,t,sp){const bar=Math.floor(s/16)%32,i=s%16;
+  const sec=bar<4?'intro':bar<12?'verse':bar<20?'chorus':bar<24?'break':'solo',big=sec==='chorus'||sec==='solo';
+  const pat=big?V.chorus[bar%4]:sec==='break'?(bar<23?V.verse[bar%4].replace(/[a-z]/g,'.'):'----------------'):V.verse[bar%4];
+  for(const e of gb(pat))if(e.i===i){root=e.r;I.rgtr(a,N,t,e.mute?sp:e.len*sp*.96,e.r,e.mute,big?.95:.85);}
+  /* Bass: Achtel auf dem aktuellen Grundton */
+  if(!(sec==='intro'&&bar<2)&&i%2===0&&!(sec==='break'&&bar===23&&i>=8))I.rbass(a,N,t,sp*1.7,root-12,i%4===0?1:.75);
+  /* Schlagzeug */
+  if(sec==='intro'){if(bar>=2){if(i===0||i===8)I.kick(a,N,t,.85);if(bar===3&&i>=8)I.snare(a,N,t,.35+(i-8)/8*.55);else if(i===4||i===12)I.snare(a,N,t,.8);if(i%2===0)I.hat(a,N,t,.45);}return;}
+  if(sec==='break'){if(bar<23){if(i===0||i===10)I.kick(a,N,t,.8);if(i===8)I.snare(a,N,t,.85);if(i%4===0)I.hat(a,N,t,.5,true);}
+    else{if(i===0)I.kick(a,N,t);if(i===4)I.snare(a,N,t,.8);if(i>=8)I.tom(a,N,t,[196,196,147,147,110,110,82,82][i-8],.85);}return;}
+  const ks=sec==='verse'?V.vk:V.ck;if(ks.includes(i))I.kick(a,N,t,i%8===0?1:.8);
+  if(big&&V.half){if(i===8)I.snare(a,N,t);}else if(i===4||i===12)I.snare(a,N,t,sec==='verse'?.8:.95);
+  if(sec==='verse'&&bar===11&&i>=12)I.snare(a,N,t,.5+(i-12)*.12);
+  if(big){if(i%4===0&&!(i===0&&bar%4===0))I.hat(a,N,t,.5,true);if(i===0&&(bar%4===0))I.crash(a,N,t,.75);}else if(i%2===0)I.hat(a,N,t,i%4===0?.6:.4);
+  /* Gitarrenmelodie, im Solo mit zweiter Stimme eine Terz darunter */
+  if(big){const ph=V.lead[(bar-(sec==='chorus'?12:24))%8];ph.forEach(([st,m,l],k)=>{if(st!==i)return;const prev=k>0?ph[k-1][1]:null,from=prev!==null&&m-prev>0&&m-prev<=2?prev:null;
+    const mm=m;I.rlead(a,N,t,l*sp*.97,mm,sec==='solo'?1:.9,from,N.ldA);if(sec==='solo')I.rlead(a,N,t+.012,l*sp*.97,third(mm,V.sc),.85,from!==null?third(from,V.sc):null,N.ldB);});}}};}
 const arpUp=nt=>[nt[0],nt[1],nt[2],nt[0]+12],ARP=[0,1,2,3,2,1,2,3];
 const SONGS={
   menu:{bpm:92,play(a,N,s,t,sp){const bar=Math.floor(s/16)%16,i=s%16,ch=PROG[bar%4],r=CH[ch][0],nt=chordNotes(ch),full=bar>=8;
@@ -370,6 +440,7 @@ const SONGS={
     if(full){if(i===0||i===10)I.kick(a,N,t,.9);if(i===8)I.snare(a,N,t);if(i%4===2)I.hat(a,N,t,.5);if(i===0)I.guitar(a,N,t,sp*15,groot(r),false,.55);playLead(a,N,MENU_LEAD,bar-8,i,t,sp);if(bar===8&&i===0)I.crash(a,N,t);}
     else if(i===0)I.kick(a,N,t,.5);}},
   g1:synthSong(TRACKS.g1),g2:synthSong(TRACKS.g2),g3:synthSong(TRACKS.g3),
+  r1:rockSong(ROCK.r1),r2:rockSong(ROCK.r2),r3:rockSong(ROCK.r3),
   sudden:{bpm:140,play(a,N,s,t,sp){const bar=Math.floor(s/16)%8,i=s%16,ch=['Em','F','Em','D'][bar%4],r=CH[ch][0],nt=chordNotes(ch);
     if(i%4===0||i===14)I.kick(a,N,t);if(i===4||i===12)I.snare(a,N,t);I.hat(a,N,t,i%2?.45:.9);
     if(i===0&&bar%4===0)I.crash(a,N,t);
@@ -384,7 +455,8 @@ const SONGS={
     if(bar<3){if(i%4===0)I.kick(a,N,t);if(i===4||i===12)I.snare(a,N,t);if(bar===2&&i>=12)I.snare(a,N,t,.6);}else if(i===0)I.kick(a,N,t);
     playLead(a,N,VICT_LEAD,bar,i,t,sp);}}
 };
-let curTrack='g1',trackN=0;function pickTrack(){return curTrack=['g1','g2','g3'][trackN++%3];}
+let curTrack='g1',trackN=0;/* Rotation pro Runde: Synthwave und Rock im Wechsel */
+const ROT=['r1','g1','r2','g2','r3','g3'];function pickTrack(){return curTrack=ROT[trackN++%ROT.length];}
 const MUS={mode:null,want:'menu',s:0,next:0,beat:.5,sp:.125};
 function setMusic(m){MUS.want=m;}
 function muffle(on){if(actx&&MN)MN.muff.frequency.setTargetAtTime(on?650:18000,actx.currentTime,.08);}
