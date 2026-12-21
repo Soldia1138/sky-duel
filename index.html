@@ -183,7 +183,7 @@ tr.lead td{color:var(--acc)}td.pts{font-family:var(--ru);font-size:30px}
   <div class="sgrid">
     <div><h3>Spielregeln</h3><div class="st"><button id="sTarget" data-autofocus></button><button id="sTime"></button><button id="sHp"></button><button id="sHeat"></button><button id="sItems"></button><button id="sEvents"></button></div></div>
     <div><h3>Grafik</h3><div class="st"><button id="sMap"></button><button id="sClouds"></button><button id="sXmas"></button></div></div>
-    <div><h3>Sound</h3><div class="st"><button id="sMusic"></button><button id="sSfx"></button><button id="sGun"></button></div></div>
+    <div><h3>Sound</h3><div class="st"><button id="sMusic"></button><button id="sSfx"></button><button id="sGun"></button><button id="sVib"></button></div></div>
   </div>
   <div class="sfoot"><button id="sReset">Standardwerte wiederherstellen</button><button data-back id="setBack">Zurück</button></div>
   <p class="mut" style="font-size:22px;margin-top:24px">Gilt für alle Spiele. Für einen fairen Wettbewerb während Liga oder Turnier nicht ändern.<br>Alle Daten werden nur im Browser dieses Geräts gespeichert – für eine Sicherung „Ergebnisse &amp; Export“ nutzen.<br>Rock-Stücke „Afterburner“, „Tiefflug“ und „Luftschlacht“: erstellt mit Eleven Music (ElevenLabs).</p>
@@ -244,7 +244,7 @@ const BULCOL=['#ffe08a','#bff0ff'];
 
 /* ---------- Speicher ---------- */
 const KEY='skyduel-liga-v1';
-const DEF={target:5,roundTime:90,hp:5,heat:3,gun:'schwer',music:5,sfx:8,events:'selten',map:'zufall',clouds:true,items:true,xmas:true};
+const DEF={target:5,roundTime:90,hp:5,heat:3,gun:'schwer',music:5,sfx:8,events:'selten',map:'zufall',clouds:true,items:true,xmas:true,vib:true};
 const SETV=2;/* Version der Standardwerte: bei Erhöhung werden gespeicherte Einstellungen einmalig auf die neuen Standardwerte gesetzt */
 let store={settings:{...DEF},setv:SETV,league:null,cup:null,history:[]};
 function loadInto(s){store.league=s.league||null;store.cup=s.cup||null;store.history=Array.isArray(s.history)?s.history:[];store.settings=s.setv===SETV?{...DEF,...(s.settings||{})}:{...DEF};store.setv=SETV;}
@@ -640,12 +640,12 @@ function moveClouds(w,dt){for(const c of w.clouds){c.x+=c.vx*dt;c.y+=c.vy*dt;con
 const inCloud=(w,p)=>w.clouds.some(c=>(p.x-c.x)**2+(p.y-c.y)**2<(c.r*.82)**2);
 
 /* ---------- Einstellungen ---------- */
-const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],heat:[2,2.5,3,3.5,4,5],gun:['schwer','knackig','echo'],music:[5,6,7,8,9,10,0,1,2,3,4],events:['selten','haeufig','aus'],sfx:[8,10,0,2,4,6],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[true,false],xmas:[true,false]};
+const OPTS={target:[3,4,5,6,7],roundTime:[60,75,90,120],hp:[3,4,5,6],heat:[2,2.5,3,3.5,4,5],gun:['schwer','knackig','echo'],music:[5,6,7,8,9,10,0,1,2,3,4],events:['selten','haeufig','aus'],sfx:[8,10,0,2,4,6],map:['rot','zufall',...MAPS.map(m=>m.id)],clouds:[true,false],items:[true,false],xmas:[true,false],vib:[true,false]};
 const cyc=k=>{const o=OPTS[k],i=o.indexOf(store.settings[k]);store.settings[k]=o[(i+1)%o.length];save();renderSettings();if(k==='gun'){audio();for(let j=0;j<5;j++)setTimeout(()=>gunshot(-1),j*140);}};
 const mapLabel=id=>id==='rot'?'Abwechselnd':id==='zufall'?'Zufällig':mapById(id).name;
 function renderSettings(){const s=store.settings;$('#sTarget').textContent=`Rundensiege zum Matchgewinn: ${s.target}`;$('#sTime').textContent=`Rundenzeit: ${s.roundTime} s`;$('#sHp').textContent=`Treffer pro Flugzeug: ${s.hp}`;$('#sGun').textContent=`MG-Sound: ${GUNS[s.gun].name}`;$('#sMusic').textContent=`Musik: ${s.music?s.music+' / 10':'aus'}`;$('#sSfx').textContent=`Effekte: ${s.sfx?s.sfx+' / 10':'aus'}`;$('#sHeat').textContent=`MG überhitzt nach: ${String(s.heat).replace('.',',')} s Dauerfeuer`;
-  $('#sMap').textContent=`Karte: ${mapLabel(s.map)}`;$('#sClouds').textContent=`Ziehende Wolken: ${s.clouds?'an':'aus'}`;$('#sItems').textContent=`Items: ${s.items?'an':'aus'}`;$('#sEvents').textContent=`Störfaktoren: ${{aus:'aus',selten:'selten',haeufig:'häufig'}[s.events]}`;$('#sXmas').textContent=`Weihnachtsdeko: ${s.xmas?'an':'aus'}`;applyXmas();$('#sHeat').textContent=`MG überhitzt nach: ${String(s.heat).replace('.',',')} s`;}
-for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sHeat','heat'],['#sGun','gun'],['#sMusic','music'],['#sSfx','sfx'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items'],['#sEvents','events'],['#sXmas','xmas']])$(id).onclick=()=>cyc(k);
+  $('#sMap').textContent=`Karte: ${mapLabel(s.map)}`;$('#sClouds').textContent=`Ziehende Wolken: ${s.clouds?'an':'aus'}`;$('#sItems').textContent=`Items: ${s.items?'an':'aus'}`;$('#sEvents').textContent=`Störfaktoren: ${{aus:'aus',selten:'selten',haeufig:'häufig'}[s.events]}`;$('#sXmas').textContent=`Weihnachtsdeko: ${s.xmas?'an':'aus'}`;$('#sVib').textContent=`Controller-Vibration: ${s.vib?'an':'aus'}`;applyXmas();$('#sHeat').textContent=`MG überhitzt nach: ${String(s.heat).replace('.',',')} s`;}
+for(const[id,k]of[['#sTarget','target'],['#sTime','roundTime'],['#sHp','hp'],['#sHeat','heat'],['#sGun','gun'],['#sMusic','music'],['#sSfx','sfx'],['#sMap','map'],['#sClouds','clouds'],['#sItems','items'],['#sEvents','events'],['#sXmas','xmas'],['#sVib','vib']])$(id).onclick=()=>{cyc(k);if(k==='vib'&&store.settings.vib)rumbleAll(250,.6,.6);};
 $('#sReset').onclick=()=>{store.settings={...DEF};save();renderSettings();};
 function applyXmas(){document.body.classList.toggle('xmas',!!store.settings.xmas);MAPS.forEach((m,i)=>setTimeout(()=>bgOf(m),800+i*600));}applyXmas();
 
@@ -911,7 +911,7 @@ function updatePlanes(dt){
         p.cd+=C.fireCd*(fx.rapid>0?.5:1);p.lastShot=0;p.gun*=-1;const sp=C.bulletSpd+p.speed*.5,o=p.gun*9,c0=Math.cos(p.ang),s0=Math.sin(p.ang);
         for(const da of fx.triple>0?[-.13,0,.13]:[0]){const a=p.ang+da;
           g.bullets.push({x:p.x+c0*30-s0*o,y:p.y+s0*30+c0*o,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:C.bulletLife,side:p.side,owner:p});}
-        if(fx.rapid<=0){p.heat+=C.fireCd/store.settings.heat;if(p.heat>=1){p.heat=1;p.jam=C.jam;jamSound();}}
+        if(fx.rapid<=0){p.heat+=C.fireCd/store.settings.heat;if(p.heat>=1){p.heat=1;p.jam=C.jam;jamSound();rumble(p,C.jam*1000,0,.22);}}
         gunshot(p.side);}
     }
     p.speed+=(tgt-p.speed)*Math.min(1,dt*2.5);
@@ -933,13 +933,19 @@ function updateBullets(dt){
       const r=p.fx.shield>0?42:C.hitR;if((p.x-b.x)**2+(p.y-b.y)**2<r*r){b.life=0;hit(p,b.owner);break;}}}
   g.bullets=g.bullets.filter(b=>b.life>0);
 }
+/* Controller-Vibration (Gamepad API, Chrome/Edge). Ohne Unterstützung passiert einfach nichts. */
+function rumblePad(gp,dur,strong,weak){try{const va=gp&&(gp.vibrationActuator||(gp.hapticActuators&&gp.hapticActuators[0]));
+  if(va&&va.playEffect){const r=va.playEffect('dual-rumble',{startDelay:0,duration:dur,strongMagnitude:strong,weakMagnitude:weak});if(r&&r.catch)r.catch(()=>{});}}catch(e){}}
+function rumble(p,dur,strong,weak){if(!store.settings.vib||!p||typeof p.dev!=='string'||!p.dev.startsWith('gp'))return;let pads=[];try{pads=navigator.getGamepads();}catch(e){return;}rumblePad(pads[+p.dev.slice(2)],dur,strong,weak);}
+function rumbleAll(dur,strong,weak){let pads=[];try{pads=[...navigator.getGamepads()];}catch(e){return;}for(const gp of pads)if(gp&&gp.connected)rumblePad(gp,dur,strong,weak);}
+function rumbleNear(g,x,y,r){for(const p of g.planes)if(p.alive&&(p.x-x)**2+(p.y-y)**2<r*r)rumble(p,90,.45,.3);}
 function hit(p,by,src){
   const g=game;
-  if(p.fx.shield>0){for(let i=0;i<6;i++){const a=Math.random()*TAU,s=80+Math.random()*160;addPart(p.x,p.y,Math.cos(a)*s,Math.sin(a)*s,.2,2.5,'#bff4ff');}beep(1500,.05,'triangle',.03);return;}
-  p.hp--;p.flash=.1;
+  if(p.fx.shield>0){rumble(p,50,0,.3);for(let i=0;i<6;i++){const a=Math.random()*TAU,s=80+Math.random()*160;addPart(p.x,p.y,Math.cos(a)*s,Math.sin(a)*s,.2,2.5,'#bff4ff');}beep(1500,.05,'triangle',.03);return;}
+  p.hp--;p.flash=.1;if(p.hp>0)rumble(p,130,.6,.8);
   for(let i=0;i<8;i++){const a=Math.random()*TAU,s=80+Math.random()*200;addPart(p.x,p.y,Math.cos(a)*s,Math.sin(a)*s,.25,2.5,'#ffe9a0');}
   beep(180,.08,'square',.05,-80);
-  if(p.hp<=0&&g.state==='play'){p.alive=false;p.deadT=0;if(by)by.kills++;explode(p.x,p.y);g.shake=16;boom();
+  if(p.hp<=0&&g.state==='play'){p.alive=false;p.deadT=0;rumble(p,450,1,.7);if(by){by.kills++;rumble(by,60,0,.55);setTimeout(()=>rumble(by,60,0,.55),120);}explode(p.x,p.y);g.shake=16;boom();
     g.feed.unshift({by:by?by.name:src,bySide:by?by.side:0,v:p.name,vSide:p.side,t:4});g.feed.length=Math.min(g.feed.length,4);}
   else if(p.hp<=0)p.hp=1;
 }
@@ -1035,13 +1041,13 @@ function updateEvent(g,dt){
 }
 function strike(g,st){g.flashT=.22;boom(.5,1.6);g.shake=Math.max(g.shake,10);
   for(let i=0;i<22;i++){const a=Math.random()*TAU,sp=60+Math.random()*260;addPart(st.x,st.y,Math.cos(a)*sp,Math.sin(a)*sp,.35,3,i%2?'#dfe8ff':'#9fb7ff');}
-  if(g.state!=='play')return;for(const p of g.planes)if(p.alive&&p.loopT<=0&&(p.x-st.x)**2+(p.y-st.y)**2<70*70)hit(p,null,'Blitz');}
+  if(g.state!=='play')return;rumbleNear(g,st.x,st.y,280);for(const p of g.planes)if(p.alive&&p.loopT<=0&&(p.x-st.x)**2+(p.y-st.y)**2<70*70)hit(p,null,'Blitz');}
 function fireFlak(g,ev,[x,y],i){let best=null,bd=680*680;for(const p of g.planes)if(p.alive){const d=(p.x-x)**2+(p.y-y)**2;if(d<bd){bd=d;best=p;}}if(!best)return;
   const sp=720,tt=Math.sqrt(bd)/sp,tx=best.x+Math.cos(best.ang)*best.speed*tt*.85,ty=best.y+Math.sin(best.ang)*best.speed*tt*.85,d=Math.hypot(tx-x,ty-y)||1;
   ev.aim[i]=Math.atan2(ty-y,tx-x);ev.shells.push({x,y,vx:(tx-x)/d*sp,vy:(ty-y)/d*sp,life:d/sp,t:0});beep(110,.1,'square',.035,-40);}
 function flakBurst(g,sh){for(let i=0;i<12;i++){const a=Math.random()*TAU,sp=20+Math.random()*80;addPart(sh.x,sh.y,Math.cos(a)*sp,Math.sin(a)*sp,.9+Math.random()*.5,9,'rgba(35,35,40,.8)',18);}
   for(let i=0;i<8;i++){const a=Math.random()*TAU,sp=80+Math.random()*180;addPart(sh.x,sh.y,Math.cos(a)*sp,Math.sin(a)*sp,.2,3,'#ffb347');}boom(.12,.35);
-  if(g.state!=='play')return;for(const p of g.planes)if(p.alive&&p.loopT<=0&&(p.x-sh.x)**2+(p.y-sh.y)**2<55*55)hit(p,null,'Flak');}
+  if(g.state!=='play')return;rumbleNear(g,sh.x,sh.y,170);for(const p of g.planes)if(p.alive&&p.loopT<=0&&(p.x-sh.x)**2+(p.y-sh.y)**2<55*55)hit(p,null,'Flak');}
 function zepHit(g,b){const ev=g.ev;if(!ev||ev.type!=='zep'||ev.t<0)return false;const z=ev.z;if(z.hp<=0||((b.x-z.x)/138)**2+((b.y-z.y)/47)**2>=1)return false;
   b.life=0;z.hp--;z.flash=.07;z.last=b.side;for(let i=0;i<5;i++){const a=Math.random()*TAU,sp=60+Math.random()*150;addPart(b.x,b.y,Math.cos(a)*sp,Math.sin(a)*sp,.2,2.5,'#ffe9a0');}beep(260,.05,'square',.03);
   if(z.hp<=0){for(let k=-2;k<=2;k++)explode(z.x+k*50,z.y+(k%2)*15);g.shake=20;boom(.6,1.8);
