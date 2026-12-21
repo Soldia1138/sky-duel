@@ -854,11 +854,13 @@ function startMatch(){
   game={cfg:matchCfg,world:makeWorld(matchCfg.map,store.settings.clouds),planes:pilots.map(p=>({...p,col:TEAMCOL[p.side<0?0:1][p.slot],kills:0})),bullets:[],items:[],texts:[],feed:[],score:[0,0],round:0,shake:0,state:'count',t:3,timeLeft:0,sudden:false,banner:null,time:0,started:Date.now()};
   startRound();show(null);
 }
-function spawnPos(side,slot,count){const ys=count===1?[540]:[380,700];let x=260,y=ys[slot];if(side>0){x=W-x;y=H-y;}return{x,y,ang:side<0?0:Math.PI};}
+/* Startrichtung pro Runde zufällig (bis 80° von der Mitte weg), für beide Teams punktgespiegelt und damit fair */
+let spawnTurn=[0,0];function rollSpawnTurn(){spawnTurn=[0,1].map(()=>(Math.random()*2-1)*1.4);}
+function spawnPos(side,slot,count){const ys=count===1?[540]:[380,700];let x=260,y=ys[slot];if(side>0){x=W-x;y=H-y;}return{x,y,ang:(side<0?0:Math.PI)+spawnTurn[slot]};}
 function startRound(){
   const g=game;setMusic(pickTrack());if(g.replay)g.replay=false;else g.round++;g.bullets=[];g.items=[];g.itemT=7;g.ev=null;g.evT=15+Math.random()*6;g.notice=null;g.flashT=0;g.sudden=false;g.timeLeft=store.settings.roundTime;g.state='count';g.t=3;
   const cnt=s=>g.planes.filter(p=>p.side===s).length;
-  for(const p of g.planes)Object.assign(p,spawnPos(p.side,p.slot,cnt(p.side)),{speed:C.base,hp:store.settings.hp,alive:true,deadT:9,cd:0,heat:0,jam:0,loopT:0,loopCd:0,flash:0,trail:[],trailT:0,smokeT:0,gun:1,fx:{shield:0,rapid:0,triple:0,turbo:0}});
+  rollSpawnTurn();for(const p of g.planes)Object.assign(p,spawnPos(p.side,p.slot,cnt(p.side)),{speed:C.base,hp:store.settings.hp,alive:true,deadT:9,cd:0,heat:0,jam:0,loopT:0,loopCd:0,flash:0,trail:[],trailT:0,smokeT:0,gun:1,fx:{shield:0,rapid:0,triple:0,turbo:0}});
   g.banner={text:'Runde '+g.round,sub:g.round===1?`Karte: ${g.world.map.name} · erstes Team mit ${store.settings.target} Rundensiegen gewinnt`:'',t:1.8};
 }
 const aliveN=s=>game.planes.filter(p=>p.side===s&&p.alive).length;
