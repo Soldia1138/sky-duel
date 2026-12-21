@@ -1047,7 +1047,10 @@ function zepHit(g,b){const ev=g.ev;if(!ev||ev.type!=='zep'||ev.t<0)return false;
     g.notice={text:teamName(z.last)+' holt den Zeppelin!',sub:'Volle Reparatur fürs ganze Team',t:3,side:z.last};endEvent(g);}
   return true;}
 const FLAKES=Array.from({length:170},(_,i)=>{const z=.4+Math.random()*.6;return{x:Math.random()*W,y:Math.random()*H,z,vy:40+z*70,vx:-18-z*14,ph:Math.random()*TAU};});
-function drawSnow(t){ctx.fillStyle='#fff';for(const f of FLAKES){const x=((f.x+f.vx*t+Math.sin(t*.9+f.ph)*22)%W+W)%W,y=(f.y+f.vy*t)%H;ctx.globalAlpha=.35+f.z*.5;ctx.beginPath();ctx.arc(x,y,1.2+f.z*2.4,0,TAU);ctx.fill();}ctx.globalAlpha=1;}
+/* Schneefall in drei Ebenen, je Ebene ein einziger Zeichenaufruf (schont die Xbox) */
+FLAKES.forEach(f=>{f.lv=f.z<.6?0:f.z<.8?1:2;});
+function drawSnow(t){ctx.fillStyle='#fff';const R=[2,2.8,3.6],A=[.5,.68,.85];for(let lv=0;lv<3;lv++){ctx.globalAlpha=A[lv];ctx.beginPath();const r=R[lv];
+  for(const f of FLAKES){if(f.lv!==lv)continue;const x=((f.x+f.vx*t+Math.sin(t*.9+f.ph)*22)%W+W)%W,y=(f.y+f.vy*t)%H;ctx.rect(x-r/2,y-r/2,r,r);}ctx.fill();}ctx.globalAlpha=1;}
 function drawZep(z,shadow){ctx.save();ctx.translate(z.x+(shadow?60:0),z.y+(shadow?90:0));if(z.vx<0)ctx.scale(-1,1);
   const body=shadow?'rgba(0,8,20,.25)':z.flash>0?'#fff':'#b8bfc8';ctx.fillStyle=body;
   for(const sy of[-1,1]){ctx.beginPath();ctx.moveTo(-100,sy*28);ctx.lineTo(-152,sy*64);ctx.lineTo(-140,sy*8);ctx.closePath();ctx.fill();}
@@ -1074,7 +1077,7 @@ function evOver(ev,t){
     for(const st of ev.strikes){if(st.t<1.3||st.t>1.48)continue;ctx.strokeStyle='rgba(230,238,255,.95)';ctx.lineWidth=5;ctx.shadowColor='#9fb7ff';ctx.shadowBlur=20;
       ctx.beginPath();let x=st.x+(st.x%37-18)*3,y=-20;ctx.moveTo(x,y);const n=9;for(let i=1;i<=n;i++){y=-20+(st.y+20)*i/n;x=i===n?st.x:st.x+Math.sin(st.x*.13+i*1.7)*45*(1-i/n);ctx.lineTo(x,y);}ctx.stroke();ctx.shadowBlur=0;}}
   if(ev.type==='wind'&&ev.k>0){ctx.strokeStyle=`rgba(255,255,255,${.28*ev.k})`;ctx.lineWidth=2;const n=Math.hypot(ev.wx,ev.wy),ux=ev.wx/n,uy=ev.wy/n;
-    for(const l of ev.lines){ctx.beginPath();ctx.moveTo(l.x,l.y);ctx.lineTo(l.x-ux*l.l,l.y-uy*l.l);ctx.stroke();}}}
+    ctx.beginPath();for(const l of ev.lines){ctx.moveTo(l.x,l.y);ctx.lineTo(l.x-ux*l.l,l.y-uy*l.l);}ctx.stroke();}}
 function drawEvHUD(g){
   const ev=g.ev;if(ev&&ev.t>=0){const E=EVENTS[ev.type];let txt=E.name;if(ev.type==='zep')txt+=` · ${ev.z.hp}/${ev.z.max}`;else txt+=` · ${Math.max(0,Math.ceil(ev.dur-ev.t))} s`;
     ctx.font='700 24px Barlow,system-ui';const w=ctx.measureText(txt).width+56;ctx.fillStyle='rgba(6,12,24,.78)';rr(W-24-w,24,w,44,10);ctx.fill();ctx.textAlign='left';ctx.fillStyle='#ffd54a';ctx.fillText(txt,W-24-w+20,54);
