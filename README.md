@@ -8,4 +8,4 @@ Musik: Die Rock-Stücke in `musik/` wurden mit Eleven Music (ElevenLabs) erstell
 
 ## Online spielen (Prototyp, Branch `online-multiplayer`)
 
-Ein Gerät erstellt unter „Online spielen“ einen Raum, bis zu drei weitere treten mit dem sechsstelligen Raumcode oder über `?raum=CODE` bei. Der Host rechnet das Spiel, die Gäste schicken ihre Eingaben. Die Geräte verbinden sich direkt (WebRTC, [PeerJS](https://peerjs.com), MIT-Lizenz, in `lib/`). Nur die Vermittlung läuft über den kostenlosen PeerJS-Server. Online geht nur über einen Webserver oder GitHub Pages, nicht mit der lokal geöffneten Datei.
+Ein Gerät erstellt unter „Online spielen“ einen Raum, bis zu drei weitere treten mit dem sechsstelligen Raumcode oder über `?raum=CODE` bei. Der Host rechnet das Spiel, die Gäste schicken ihre Eingaben. Die Geräte verbinden sich direkt (WebRTC, [PeerJS](https://peerjs.com), MIT-Lizenz, in `lib/`). Nur die Vermittlung läuft über den kostenlosen PeerJS-Server.
