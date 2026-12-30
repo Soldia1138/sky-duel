@@ -123,11 +123,11 @@ tr.lead td{color:var(--acc)}td.pts{font-family:var(--ru);font-size:30px}
 .lstatus small{display:block;font-family:Barlow;font-size:24px;color:var(--a);margin-top:8px}
 </style>
 <section id="lobby" class="screen">
-  <div class="row sb"><h2 id="lobbyTitle" style="margin:0"></h2><div class="row"><button id="lobbyMap"></button><button data-back id="lobbyBack">Zurück</button></div></div>
+  <div class="row sb"><h2 id="lobbyTitle" style="margin:0"></h2><div class="row"><button id="lobbyBots"></button><button id="lobbyMap"></button><button data-back id="lobbyBack">Zurück</button></div></div>
   <div class="lcols">
     <div class="lcol a"><h3 id="lnA"></h3><div id="lpA"></div></div>
     <div class="lcol"><h3>Beitreten</h3><div id="lpM"></div>
-      <div class="lhint"><b>A</b> beitreten · <b>◀ ▶</b> Team wählen · <b>A</b> bereit · <b>B</b> zurück · <b>Y</b> Karte wechseln<br>Tastatur: WASD + F &nbsp;oder&nbsp; Pfeile + Enter<br><span id="lobbyInfo"></span><br><span id="padCount"></span></div></div>
+      <div class="lhint"><b>A</b> beitreten · <b>◀ ▶</b> Team wählen · <b>A</b> bereit · <b>B</b> zurück · <b>Y</b> Karte wechseln<span id="botHint"> · <b>X</b> Computergegner</span><br>Tastatur: WASD + F &nbsp;oder&nbsp; Pfeile + Enter<span id="botHintK"> · R Computergegner</span><br><span id="lobbyInfo"></span><br><span id="padCount"></span></div></div>
     <div class="lcol b"><h3 id="lnB"></h3><div id="lpB"></div></div>
   </div>
   <div id="lstatus" class="lstatus"></div>
@@ -214,6 +214,7 @@ tr.lead td{color:var(--acc)}td.pts{font-family:var(--ru);font-size:30px}
       <li>Ein Team gewinnt die Runde, wenn beide Gegner abgeschossen sind.</li>
       <li>Läuft die Rundenzeit ab, gewinnt das Team mit mehr Rest-Lebenspunkten. Bei Gleichstand: Sudden Death.</li>
       <li>Wolken verstecken Flugzeuge und ziehen langsam über die Karte. Wer über den Rand fliegt, kommt gegenüber wieder rein.</li>
+      <li>Freies Spiel: Freie Plätze übernimmt der Computer (leicht, mittel, schwer oder aus). So kannst du auch allein spielen.</li>
       <li>Wer zuerst <b id="hTarget">5</b> Runden gewinnt, gewinnt das Match.</li>
       <li>Fair: Karten, Wolken und Items sind punktsymmetrisch – Items erscheinen immer paarweise auf beiden Seiten.</li></ul>
       <h3 style="margin-top:26px">Liga &amp; Turnier</h3><ul>
@@ -241,7 +242,7 @@ const BULCOL=['#ffe08a','#bff0ff'];
 
 /* ---------- Speicher ---------- */
 const KEY='skyduel-liga-v1';
-const DEF={target:5,roundTime:90,hp:5,heat:3,gun:'schwer',music:5,sfx:8,events:'selten',map:'zufall',clouds:true,items:true,vib:true};
+const DEF={target:5,roundTime:90,hp:5,heat:3,gun:'schwer',music:5,sfx:8,events:'selten',map:'zufall',clouds:true,items:true,vib:true,bots:'mittel'};
 const SETV=2;/* Version der Standardwerte: bei Erhöhung werden gespeicherte Einstellungen einmalig auf die neuen Standardwerte gesetzt */
 let store={settings:{...DEF},setv:SETV,league:null,cup:null,history:[]};
 function loadInto(s){store.league=s.league||null;store.cup=s.cup||null;store.history=Array.isArray(s.history)?s.history:[];store.settings=s.setv===SETV?{...DEF,...(s.settings||{})}:{...DEF};store.setv=SETV;}
@@ -495,8 +496,8 @@ addEventListener('pointerdown',audio);
 
 /* ---------- Eingabe ---------- */
 const keys=new Set();
-const KB={kb1:{u:['KeyW'],d:['KeyS'],l:['KeyA'],r:['KeyD'],fire:['KeyF','Space'],loop:['KeyG'],thr:['KeyE'],brk:['KeyQ'],y:['KeyT'],label:'Tastatur WASD'},
-          kb2:{u:['ArrowUp'],d:['ArrowDown'],l:['ArrowLeft'],r:['ArrowRight'],fire:['Enter','NumpadEnter','Numpad0'],loop:['ShiftRight','Numpad1'],thr:['Numpad2'],brk:['Numpad3'],y:['Numpad4'],label:'Tastatur Pfeile'}};
+const KB={kb1:{u:['KeyW'],d:['KeyS'],l:['KeyA'],r:['KeyD'],fire:['KeyF','Space'],loop:['KeyG'],thr:['KeyE'],brk:['KeyQ'],y:['KeyT'],x:['KeyR'],label:'Tastatur WASD'},
+          kb2:{u:['ArrowUp'],d:['ArrowDown'],l:['ArrowLeft'],r:['ArrowRight'],fire:['Enter','NumpadEnter','Numpad0'],loop:['ShiftRight','Numpad1'],thr:['Numpad2'],brk:['Numpad3'],y:['Numpad4'],x:['Numpad5'],label:'Tastatur Pfeile'}};
 const NEUTRAL={x:0,y:0,fire:false,loop:false,thr:0,brk:0,press:{}};
 const prevState={};let devMap={};
 function readDevices(){
@@ -504,15 +505,15 @@ function readDevices(){
   for(const p of pads){if(!p||!p.connected)continue;
     const b=i=>!!p.buttons[i]&&(p.buttons[i].pressed||p.buttons[i].value>.5),bv=i=>p.buttons[i]?p.buttons[i].value:0;
     let x=p.axes[0]||0,y=p.axes[1]||0;if(b(14))x=-1;if(b(15))x=1;if(b(12))y=-1;if(b(13))y=1;
-    out.push({id:'gp'+p.index,label:'Controller '+(p.index+1),x,y,fire:b(0)||b(5)||b(2),loop:b(1)||b(4),thr:bv(7),brk:bv(6),a:b(0),bk:b(1),yb:b(3),start:b(9)});}
+    out.push({id:'gp'+p.index,label:'Controller '+(p.index+1),x,y,fire:b(0)||b(5)||b(2),loop:b(1)||b(4),thr:bv(7),brk:bv(6),a:b(0),bk:b(1),yb:b(3),xb:b(2),start:b(9)});}
   for(const id in KB){const m=KB[id],k=a=>a.some(c=>keys.has(c));
     let x=(k(m.r)?1:0)-(k(m.l)?1:0),y=(k(m.d)?1:0)-(k(m.u)?1:0);if(x&&y){x*=.7071;y*=.7071;}
-    out.push({id,label:m.label,kb:true,x,y,fire:k(m.fire),loop:k(m.loop),thr:k(m.thr)?1:0,brk:k(m.brk)?1:0,a:k(m.fire),bk:k(m.loop),yb:k(m.y),start:false});}
+    out.push({id,label:m.label,kb:true,x,y,fire:k(m.fire),loop:k(m.loop),thr:k(m.thr)?1:0,brk:k(m.brk)?1:0,a:k(m.fire),bk:k(m.loop),yb:k(m.y),xb:k(m.x),start:false});}
   for(const d of out){const p=prevState[d.id]||{};d.press={};
-    for(const n of ['a','bk','start','loop','yb'])d.press[n]=d[n]&&!p[n];
+    for(const n of ['a','bk','start','loop','yb','xb'])d.press[n]=d[n]&&!p[n];
     const dir=Math.max(Math.abs(d.x),Math.abs(d.y))>.6?(Math.abs(d.x)>Math.abs(d.y)?(d.x>0?'R':'L'):(d.y>0?'D':'U')):'';
     d.press.dir=dir&&dir!==p.dir?dir:'';
-    prevState[d.id]={a:d.a,bk:d.bk,start:d.start,loop:d.loop,yb:d.yb,dir};
+    prevState[d.id]={a:d.a,bk:d.bk,start:d.start,loop:d.loop,yb:d.yb,xb:d.xb,dir};
     if(!d.kb&&(d.a||d.bk||d.start))audio();}
   devMap=Object.fromEntries(out.map(d=>[d.id,d]));
   return out;
@@ -745,9 +746,12 @@ function openCupMatch(id){const c=store.cup,list=cupMatches(c),k=list.findIndex(
 let matchCfg=null,lobby={slots:{},n:0,cd:3},lobbyHTML='',quickN=0;
 let lastMap='';function pickMap(cfg){const s=store.settings.map;if(s==='zufall'){const o=MAPS.filter(m=>m.id!==lastMap);return lastMap=o[Math.floor(Math.random()*o.length)].id;}if(s!=='rot')return s;const i=cfg.kind==='quick'?quickN++:cfg.num-1;return MAPS[i%MAPS.length].id;}
 function lobbyMapText(){$('#lobbyMap').textContent='Karte: '+mapById(matchCfg.map).name;$('#lobbyInfo').textContent=`Items ${store.settings.items?'an':'aus'} · Störfaktoren ${{aus:'aus',selten:'selten',haeufig:'häufig'}[store.settings.events]} · Wolken ${store.settings.clouds?'ziehen':'stehen'} · ${store.settings.target} Rundensiege`;}
+function lobbyBotText(){const q=matchCfg.kind==='quick',l=BOTS[store.settings.bots];$('#lobbyBots').hidden=$('#botHint').hidden=$('#botHintK').hidden=!q;$('#lobbyBots').textContent='Computergegner: '+(l?l.name:'aus');}
+function cycleBots(){if(matchCfg.kind!=='quick')return;const o=[...Object.keys(BOTS),'aus'];store.settings.bots=o[(o.indexOf(store.settings.bots)+1)%o.length];save();lobbyBotText();for(const s of Object.values(lobby.slots))s.ready=false;beep(700,.06);}
 function cycleMap(){const i=MAPS.findIndex(m=>m.id===matchCfg.map);matchCfg.map=MAPS[(i+1)%MAPS.length].id;lobbyMapText();beep(700,.06);}
 function openLobby(cfg){matchCfg={...cfg,map:pickMap(cfg)};for(const s of Object.values(lobby.slots))s.ready=false;lobby.cd=3;lobbyHTML='';
-  $('#lobbyTitle').textContent=cfg.label;$('#lnA').textContent=cfg.nameA;$('#lnB').textContent=cfg.nameB;lobbyMapText();show('lobby');}
+  $('#lobbyTitle').textContent=cfg.label;$('#lnA').textContent=cfg.nameA;$('#lnB').textContent=cfg.nameB;lobbyMapText();lobbyBotText();show('lobby');}
+$('#lobbyBots').onclick=e=>{cycleBots();e.currentTarget.blur();};
 $('#lobbyMap').onclick=e=>{cycleMap();e.currentTarget.blur();};
 const backTo=cfg=>cfg&&cfg.kind==='league'?openLeague():cfg&&cfg.kind==='cup'?openCup():show('menu');
 $('#lobbyBack').onclick=()=>backTo(matchCfg);
@@ -756,7 +760,7 @@ function pilotName(side,slot){const c=matchCfg,arr=side<0?c.playersA:c.playersB;
 function updateLobby(devs,dt){
   if(performance.now()<navLock)return renderLobby(devs);
   for(const d of devs){const s=lobby.slots[d.id];
-    if(d.press.yb)cycleMap();
+    if(d.press.yb)cycleMap();if(d.press.xb)cycleBots();
     if(!s){if(d.press.a){lobby.slots[d.id]={side:0,ready:false,label:d.label,order:++lobby.n};beep(600,.08);}else if(d.press.bk&&!d.kb)$('#lobbyBack').click();continue;}
     if(!s.ready){
       if(d.press.dir==='L'){if(s.side===1)s.side=0;else if(s.side===0&&sideList(-1).length<2)s.side=-1;}
@@ -767,7 +771,7 @@ function updateLobby(devs,dt){
   }
   if(mode!=='lobby')return;
   for(const id in lobby.slots)if(!devMap[id])delete lobby.slots[id];
-  const all=Object.values(lobby.slots),ok=all.length&&sideList(-1).length&&sideList(1).length&&all.every(s=>s.ready&&s.side!==0);
+  const all=Object.values(lobby.slots),ok=all.length&&(botsOn()||sideList(-1).length&&sideList(1).length)&&all.every(s=>s.ready&&s.side!==0);
   const startNow=ok&&devs.some(d=>d.press.start);
   if(ok){const before=Math.ceil(lobby.cd);lobby.cd-=dt;if(Math.ceil(lobby.cd)!==before&&lobby.cd>0)beep(500,.08);if(lobby.cd<=0||startNow){startMatch();return;}}else lobby.cd=3;
   renderLobby(devs);
@@ -776,13 +780,15 @@ function renderLobby(devs){
   const card=([id,s],side)=>{const slotIdx=side?sideList(side).findIndex(([i])=>i===id):-1;
     return `<div class="pc ${s.ready?'rdy':''}"><b>${side?esc(pilotName(side,slotIdx)):esc(s.label)}</b><small>${side?esc(s.label)+' · ':''}${s.ready?'bereit':side?'A = bereit':'◀ ▶ Team wählen'}</small></div>`;};
   const nA=sideList(-1).length,nB=sideList(1).length,all=Object.values(lobby.slots),allRdy=all.length&&all.every(s=>s.ready&&s.side);
+  /* Freie Plätze füllt der Computer auf, damit es immer 2 gegen 2 ist */
+  const bots=side=>botsOn()?`<div class="pc rdy"><b>Computer</b><small>${BOTS[store.settings.bots].name}</small></div>`.repeat(2-sideList(side).length):'';
   let st;
   if(!all.length)st='Drückt A auf eurem Controller';
-  else if(!nA||!nB)st='Jedes Team braucht mindestens einen Piloten';
+  else if(!botsOn()&&(!nA||!nB))st='Jedes Team braucht mindestens einen Piloten'+(matchCfg.kind==='quick'?'<small>oder mit X den Computergegner einschalten</small>':'');
   else if(!allRdy)st='Warten, bis alle bereit sind';
-  else st=`Start in ${Math.ceil(lobby.cd)} …`+(nA!==nB?'<small>Achtung: Teams sind ungleich groß</small>':'');
+  else st=`Start in ${Math.ceil(lobby.cd)} …`+(nA!==nB&&!botsOn()?'<small>Achtung: Teams sind ungleich groß</small>':'');
   const pads=devs.filter(d=>!d.kb).length;
-  const html=[sideList(-1).map(e=>card(e,-1)).join(''),sideList(0).map(e=>card(e,0)).join(''),sideList(1).map(e=>card(e,1)).join(''),st,pads?`Erkannte Controller: ${pads}`:'Kein Controller erkannt – einmal eine Taste drücken'].join('|');
+  const html=[sideList(-1).map(e=>card(e,-1)).join('')+bots(-1),sideList(0).map(e=>card(e,0)).join(''),sideList(1).map(e=>card(e,1)).join('')+bots(1),st,pads?`Erkannte Controller: ${pads}`:'Kein Controller erkannt – einmal eine Taste drücken'].join('|');
   if(html===lobbyHTML)return;lobbyHTML=html;const p=html.split('|');
   $('#lpA').innerHTML=p[0];$('#lpM').innerHTML=p[1];$('#lpB').innerHTML=p[2];$('#lstatus').innerHTML=p[3];$('#padCount').textContent=p[4];
 }
@@ -828,11 +834,57 @@ function drawItem(it,t){const d=ITEMS[it.type];if(it.life<2&&Math.floor(t*8)%2)r
   ctx.fillStyle=d.col;ctx.beginPath();ctx.arc(0,0,22,0,TAU);ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();
   ctx.fillStyle='#10202f';ctx.font='400 24px "Russo One",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.icon,0,1);ctx.restore();ctx.textBaseline='alphabetic';}
 
+/* ---------- Computergegner ---------- */
+/* Steuert über dieselben Eingaben wie ein Controller. react: s zwischen zwei Beobachtungen, err: Zielfehler (rad), turn: Lenkausschlag,
+   range: Schussweite, dodge: Chance auszuweichen, heat: Feuerpause ab dieser Hitze, burst/pause: s Feuerstoß und Pause danach, zep: greift den Zeppelin an */
+const BOTS={leicht:{name:'leicht',react:.5,err:.65,turn:.7,range:380,dodge:.25,heat:.5,burst:.3,pause:2.2,zep:false},
+  mittel:{name:'mittel',react:.4,err:.5,turn:.8,range:440,dodge:.45,heat:.7,burst:.35,pause:1.5,zep:true},
+  schwer:{name:'schwer',react:.26,err:.34,turn:.94,range:540,dodge:.75,heat:.85,burst:.45,pause:.8,zep:true}};
+const botsOn=()=>!!matchCfg&&matchCfg.kind==='quick'&&!!BOTS[store.settings.bots];
+const wrapD=(d,s)=>d>s/2?d-s:d<-s/2?d+s:d;
+function botInput(p,g,dt){
+  const L=BOTS[p.lvl],b=p.bot||(p.bot={t:0,err:0,seen:new Map(),tgt:null,chase:0,away:0,awayA:0,threat:0,shot:0,hold:1}),out={x:0,y:0,fire:false,loop:false,thr:0,brk:0,press:{}};
+  if(g.state==='count')return out;
+  b.t-=dt;b.away-=dt;b.threat-=dt;b.hold-=dt;
+  const foes=g.planes.filter(q=>q.side!==p.side&&q.alive),delta=o=>[wrapD(o.x-p.x,W+80),wrapD(o.y-p.y,H+80)];
+  if(b.t<=0){b.t=L.react*(.7+Math.random()*.6);b.err=(Math.random()*2-1)*L.err;
+    /* In Wolken sieht auch der Computer nichts, außer der Gegner ist ganz nah oder schießt */
+    for(const q of foes){const[dx,dy]=delta(q);if(!b.seen.has(q)||!inCloud(g.world,q)||Math.hypot(dx,dy)<170||q.lastShot<.3)b.seen.set(q,{x:q.x,y:q.y,vx:Math.cos(q.ang)*q.speed,vy:Math.sin(q.ang)*q.speed,at:g.time});}
+    let best=null,bs=1e9;for(const q of foes){const[dx,dy]=delta(b.seen.get(q)),off=Math.abs(angDiff(Math.atan2(dy,dx),p.ang));
+      const mate=g.planes.some(m=>m!==p&&m.side===p.side&&m.alive&&m.bot&&m.bot.tgt===q);
+      const s=Math.hypot(dx,dy)+off*130+q.hp*25+(mate?220:0)-(b.tgt===q?90:0);if(s<bs){bs=s;best=q;}}
+    b.tgt=best;}
+  let ang=p.ang,want=false,near=1e9;const q=b.tgt&&b.tgt.alive?b.tgt:null,z=g.ev&&g.ev.type==='zep'&&g.ev.t>=0?g.ev.z:null;
+  const aim=(s,r)=>{const age=Math.min(1,s.at===undefined?0:g.time-s.at),sx=s.x+(s.vx||0)*age,sy=s.y+(s.vy||0)*age,[dx,dy]=delta({x:sx,y:sy}),d=Math.hypot(dx,dy),tt=d/(C.bulletSpd+p.speed*.5);
+    ang=Math.atan2(dy+(s.vy||0)*tt,dx+(s.vx||0)*tt)+b.err;near=d;
+    /* Kugeln fliegen nicht über den Kartenrand, also nur bei freier Schusslinie feuern */
+    const direct=Math.abs(sx-p.x-dx)<1&&Math.abs(sy-p.y-dy)<1;return direct&&d<L.range&&Math.abs(angDiff(ang,p.ang))<Math.atan2(r,d)+.04;};
+  if(q){want=aim(b.seen.get(q)||q,C.hitR)&&q.loopT<=0;b.chase=want?0:b.chase+dt;}
+  if(z&&L.zep&&near>480&&Math.hypot(...delta(z))<800)want=aim({x:z.x,y:z.y,vx:z.vx,vy:0},45);
+  /* Kurvenkampf ohne Schuss: kurz geradeaus Abstand holen, sonst kreisen beide endlos */
+  if(b.chase>4){b.chase=0;b.away=.8+Math.random()*.6;b.awayA=p.ang+(Math.random()-.5);}
+  if(b.away>0){ang=b.awayA;want=false;}
+  let it=null,id=1e9;for(const i of g.items){const[dx,dy]=delta(i),d=Math.hypot(dx,dy),lim=i.type==='repair'&&p.hp<store.settings.hp?700:i.type==='repair'?0:Math.min(420,near*.9);if(d<lim&&d<id&&d/p.speed<i.life){id=d;it=i;}}
+  if(it&&!want){const[dx,dy]=delta(it);ang=Math.atan2(dy,dx);}
+  /* Roten Warnkreisen ausweichen */
+  if(g.ev&&g.ev.type==='storm')for(const s of g.ev.strikes){if(s.t<.3||s.t>=1.3)continue;const rest=1.3-s.t,fx=p.x+Math.cos(p.ang)*p.speed*rest-s.x,fy=p.y+Math.sin(p.ang)*p.speed*rest-s.y;if(Math.hypot(fx,fy)<100){const side=Math.cos(p.ang)*fy-Math.sin(p.ang)*fx;ang=p.ang+(side<0?-1:1)*1.4;want=false;}}
+  /* Anfliegende Kugeln: Looping oder wegdrehen. Pro Bedrohung wird einmal gewürfelt */
+  if(b.threat<=0&&p.loopT<=0&&p.fx.shield<=0)for(const k of g.bullets){if(k.side===p.side)continue;const rx=p.x-k.x,ry=p.y-k.y,v2=k.vx*k.vx+k.vy*k.vy,t=(rx*k.vx+ry*k.vy)/v2;if(t<0||t>.32)continue;
+      if(Math.hypot(rx-k.vx*t,ry-k.vy*t)<40){b.threat=.7;if(Math.random()<L.dodge){if(p.loopCd<=0&&Math.random()<.6)out.press.loop=out.loop=true;else{b.away=.45;b.awayA=p.ang+(Math.random()<.5?-1.5:1.5);}}break;}}
+  if(p.heat>=L.heat)b.cool=true;else if(p.heat<.25)b.cool=false;
+  out.fire=want&&!b.cool&&p.jam<=0&&b.hold<=0;
+  if(out.fire){b.shot+=dt;if(b.shot>=L.burst){b.shot=0;b.hold=L.pause*(.7+Math.random()*.6);}}
+  out.x=Math.cos(ang)*L.turn;out.y=Math.sin(ang)*L.turn;
+  const off=Math.abs(angDiff(ang,p.ang));if(near<230&&off<.8)out.brk=1;else if(off>1.3)out.brk=.6;else if(near>420||b.away>0)out.thr=L.turn;
+  return out;
+}
+
 /* ---------- Spiel ---------- */
 const C={base:270,max:450,min:185,turn:3.4,fireCd:.14,bulletSpd:1000,bulletLife:.72,cool:.5,coolDelay:.3,jam:1.4,loopDur:.8,loopCd:3,hitR:27,pickR:40};
 let game=null;
 function startMatch(){
   const pilots=[];for(const side of[-1,1])sideList(side).forEach(([id],slot)=>pilots.push({dev:id,side,slot,name:pilotName(side,slot)}));
+  if(botsOn()){let n=0;for(const side of[-1,1])for(let slot=sideList(side).length;slot<2;slot++)pilots.push({dev:'bot'+(++n),side,slot,name:'Computer '+n,lvl:store.settings.bots});}
   parts=[];
   game={cfg:matchCfg,world:makeWorld(matchCfg.map,store.settings.clouds),planes:pilots.map(p=>({...p,col:TEAMCOL[p.side<0?0:1][p.slot],kills:0})),bullets:[],items:[],texts:[],feed:[],score:[0,0],round:0,shake:0,state:'count',t:3,timeLeft:0,sudden:false,banner:null,time:0,started:Date.now()};
   startRound();show(null);
@@ -843,7 +895,7 @@ function spawnPos(side,slot,count){const ys=count===1?[540]:[380,700];let x=260,
 function startRound(){
   const g=game;setMusic(pickTrack());if(g.replay)g.replay=false;else g.round++;g.bullets=[];g.items=[];g.itemT=7;g.ev=null;g.evT=15+Math.random()*6;g.notice=null;g.flashT=0;g.sudden=false;g.timeLeft=store.settings.roundTime;g.state='count';g.t=3;
   const cnt=s=>g.planes.filter(p=>p.side===s).length;
-  rollSpawnTurn();for(const p of g.planes)Object.assign(p,spawnPos(p.side,p.slot,cnt(p.side)),{speed:C.base,hp:store.settings.hp,alive:true,deadT:9,cd:0,heat:0,jam:0,loopT:0,loopCd:0,flash:0,trail:[],trailT:0,smokeT:0,gun:1,fx:{shield:0,rapid:0,triple:0,turbo:0}});
+  rollSpawnTurn();for(const p of g.planes)Object.assign(p,spawnPos(p.side,p.slot,cnt(p.side)),{speed:C.base,hp:store.settings.hp,alive:true,bot:null,deadT:9,cd:0,heat:0,jam:0,loopT:0,loopCd:0,flash:0,trail:[],trailT:0,smokeT:0,gun:1,fx:{shield:0,rapid:0,triple:0,turbo:0}});
   g.banner={text:'Runde '+g.round,sub:g.round===1?`Karte: ${g.world.map.name} · erstes Team mit ${store.settings.target} Rundensiegen gewinnt`:'',t:1.8};
 }
 const aliveN=s=>game.planes.filter(p=>p.side===s&&p.alive).length;
@@ -879,9 +931,11 @@ function updateItems(dt){const g=game;
   g.items=g.items.filter(it=>it.life>0);}
 function updatePlanes(dt){
   const g=game;
+  /* erst alle Computer entscheiden lassen, dann bewegen: sonst hätte das zuletzt bewegte Team einen kleinen Vorteil */
+  for(const p of g.planes)if(p.lvl&&p.alive)p.inp=botInput(p,g,dt);
   for(const p of g.planes){
     if(!p.alive){if(p.deadT<1.2){p.deadT+=dt;p.x+=Math.cos(p.ang)*p.speed*.45*dt;p.y+=Math.sin(p.ang)*p.speed*.45*dt;p.ang+=5*dt;if(Math.random()<dt*35)addPart(p.x,p.y,0,0,.9,6,'rgba(50,50,55,.7)',14);}continue;}
-    const d=devMap[p.dev]||NEUTRAL,fx=p.fx;for(const k in fx)fx[k]=Math.max(0,fx[k]-dt);
+    const d=p.lvl?p.inp:devMap[p.dev]||NEUTRAL,fx=p.fx;for(const k in fx)fx[k]=Math.max(0,fx[k]-dt);
     p.cd=Math.max(-.034,p.cd-dt);if(!d.fire)p.cd=Math.max(0,p.cd);p.lastShot=(p.lastShot||0)+dt;p.flash=Math.max(0,p.flash-dt);p.loopCd=Math.max(0,p.loopCd-dt);
     if(p.jam>0){p.jam-=dt;if(p.jam<=0){p.jam=0;p.heat=.5;}}else if(p.lastShot>C.coolDelay)p.heat=Math.max(0,p.heat-C.cool*dt);
     let tgt=C.base+(C.max-C.base)*d.thr-(C.base-C.min)*d.brk+(fx.turbo>0?130:0);
